@@ -1,13 +1,21 @@
-# Part 3 work plan · discussion draft
+# Part 3 work plan
 
-The team has two members. Assign names, agree dates, and record the actual split before handing in the work plan. The roles below are a suggested division. Both students need to contribute code by the progress checkpoint and should share database, server, client, and evaluation work over the project.
+The team has two members, Alp and Eliot. This plan records the split agreed on December 1, 2026. The [implementation agreement](part3-implementation-plan.md) has the full scope, API routes, and shared decisions. Both students contribute database, server, client, and documentation work, and each reviews the other's pull requests.
 
-| When | Proposed lead | Proposed work and evidence |
+| When | Lead | Work and evidence |
 | --- | --- | --- |
-| Before the progress checkpoint | Both | Confirm instructor expectations, PostgreSQL choice, and deadlines. Select one demonstrable workflow per person and agree on test data and ID handling. |
-| By November 24 | Teammate A, B reviews | Own the product-to-branch comparison from query through browser result. Record the student's code and a reproducible sample. |
-| By November 24 | Teammate B, A reviews | Own an account or owned-list workflow across the database, server, and browser. Record the student's code and a reproducible sample. |
-| After checkpoint | Split leads and cross-review | Complete authentication, list changes, coverage-aware comparisons, and administrator price entry. Link each finished workflow to the actual SQL and tests. |
-| Before December 8 | Both | Rehearse the professor's demo on a restored database. Review each other's components, reconcile the file inventory, and finish the use-case report, contribution summary, and evaluation. |
+| Before the progress checkpoint | Both | Shared React, Express, and PostgreSQL foundation (PR #1). |
+| By November 24 (done) | Alp, Eliot reviews | Product catalog, search, and price comparison by store (PR #2). |
+| By November 24 (done) | Eliot, Alp reviews | Read-only view of seeded shopping lists and their items (PR #3). |
+| By December 1 | Both | Agree session contents, password hashing, demo accounts, schema changes, and error/message conventions. |
+| By December 3 | Alp, Eliot reviews | Registration, login, logout, sessions, role-specific home pages, working demo accounts for both roles. |
+| By December 3 | Eliot, Alp reviews | Shopping lists private to the signed-in customer. |
+| By December 5 | Alp, Eliot reviews | Administrator price entry, store lookup, administrator views, product and store management (add and edit). |
+| By December 5 | Eliot, Alp reviews | Create, rename, delete lists; add, update, remove items; whole-list price comparison; administrator reports and statistics page. |
+| By December 5 | Both | Error and success messages throughout the application; agreed schema changes applied and documented. |
+| December 6–8 | Alp | Database backup, setup instructions, file inventory. |
+| December 6–8 | Eliot | Evaluation, work plan, and contribution summary. |
+| December 6–8 | Both | SQL documentation for each person's own features; integration testing; demo rehearsal on each person's computer. |
+| After the core scope, if time allows | To be decided | Stretch goals: price history and trend charts, location filtering and advanced search, adding to lists from the catalog, multi-store basket optimization, automated tests and query performance analysis. |
 
-The assignments above are proposals. The team still needs to confirm ownership and choose an attainable checkpoint slice for each student. Record actual changes, dates, and review evidence in the progress report.
+Record actual completion dates, pull requests, and review evidence as work finishes. The contribution summary for the final hand-in is based on these records.

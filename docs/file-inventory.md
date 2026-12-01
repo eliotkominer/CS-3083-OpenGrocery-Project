@@ -10,10 +10,11 @@
 | [database/02_insert_data.sql](../database/02_insert_data.sql) | Submitted fictional rows with explicit IDs and dated price observations |
 | [database/03_queries_and_results.sql](../database/03_queries_and_results.sql) | Submitted Q01–Q18 with descriptive comments |
 | [project-context.md](project-context.md) | Historical design, SQL baseline, course requirements, and open decisions |
-| [use-cases.md](use-cases.md) | Proposed grocery workflows and Part 2 query cross-reference |
-| [work-plan.md](work-plan.md) | Suggested sequence and unassigned responsibilities |
+| [use-cases.md](use-cases.md) | Agreed grocery use cases with owners, status, and Part 2 query cross-reference |
+| [work-plan.md](work-plan.md) | Agreed split, owners, reviewers, and dates through December 8 |
 | [progress-report.md](progress-report.md) | Internal worksheet for gathering evidence before the mandatory report |
 | [evaluation.md](evaluation.md) | Expected behavior and checks for the team to run |
+| [part3-implementation-plan.md](part3-implementation-plan.md) | Agreed Part 3 scope, ownership, API routes, shared decisions, milestones, and stretch goals |
 | [file-inventory.md](file-inventory.md) | This index and the reference-file locations |
 
 The submitted SQL under `database/` was copied byte for byte. For final hand-in, inventory each actual frontend, backend, SQL, backup, and support file with its function and remove planning-only entries as appropriate.

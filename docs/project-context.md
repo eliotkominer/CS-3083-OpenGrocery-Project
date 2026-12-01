@@ -6,7 +6,7 @@ The central comparison is the cost of buying a particular list at one branch. It
 
 ## Sources and precedence
 
-Use later instructor announcements or explicit approvals for changes. Use the original project artifacts to describe what the team designed, the project assignment for general requirements, the syllabus for course policy and tentative scheduling, and the briefing for team plans. The project handout describes an airline system. Its application, security, and submission requirements guide the grocery project. The detailed grocery feature list still needs confirmation. See the [file inventory](file-inventory.md) for the source locations.
+Use later instructor announcements or explicit approvals for changes. Use the original project artifacts to describe what the team designed, the project assignment for general requirements, the syllabus for course policy and tentative scheduling, and the briefing for team plans. The project handout describes an airline system. Its application, security, and submission requirements guide the grocery project. The team agreed the grocery feature list on December 1, 2026; see the [use cases](use-cases.md) and [implementation agreement](part3-implementation-plan.md). See the [file inventory](file-inventory.md) for the source locations.
 
 ## Part 1 · Conceptual design
 
@@ -48,11 +48,11 @@ The submitted SQL in [database/](../database/) is authoritative. The table is `S
 | PriceRecord | `price_record_id` (PK), `store_id` (FK), `product_id` (FK), `price`, `observed_at` | `user_id` (FK). Price is decimal and must be at least zero. Repeated observations for a store and product are valid. |
 | ShoppingListItem | `list_id` (FK), `product_id` (FK), `quantity` | The PK is the pair `(list_id, product_id)`. Quantity is `DECIMAL(10,2)` and must be positive, so fractional quantities are possible. |
 
-The six single-column primary keys are plain integers with no sequence, identity, or default in the DDL. The two timestamps also have no default. The foreign keys specify no cascading deletes. Part 3 needs an agreed concurrency-safe way to allocate IDs, a source for timestamps, and a way to delete a populated list and its items consistently. The Part 2 scripts remain the baseline. Document any small schema proposal, reason, and effect on existing test data before making a change.
+The six single-column primary keys are plain integers with no sequence, identity, or default in the DDL. The two timestamps also have no default. The foreign keys specify no cascading deletes. Part 3 needs an agreed concurrency-safe way to allocate IDs, a source for timestamps, and a way to delete a populated list and its items consistently. The Part 2 scripts remain the baseline. The team agreed to make small, necessary schema improvements for these needs, as the handout permits. Both teammates must agree on each change, and each is documented with its reason and its effect on existing test data; the seed must still load.
 
 ### Demonstration data and independent checks
 
-Counting the rows in `02_insert_data.sql` gives 3 retailers, 4 stores, 12 products, 4 users, 3 lists, 10 list items, and 37 price records. Walmart has stores 101 (Albany) and 104 (Brooklyn). Target 102 and ALDI 103 are in Albany. The seed includes three customers and one administrator. All four password values are `DEMO_HASH_*` placeholders. A real authentication demonstration needs separately provisioned working credentials.
+Counting the rows in `02_insert_data.sql` gives 3 retailers, 4 stores, 12 products, 4 users, 3 lists, 10 list items, and 37 price records. Walmart has stores 101 (Albany) and 104 (Brooklyn). Target 102 and ALDI 103 are in Albany. The seed includes three customers and one administrator. All four password values are `DEMO_HASH_*` placeholders. A real authentication demonstration needs separately provisioned working credentials; the team will create working demo accounts for both roles.
 
 The 37 observations cover 36 distinct store/product pairs. For bananas (202) at store 101, record 502 at $0.59 precedes record 512 at $0.55. Papaya (212) has zero observations. Of the 37 entries, 32 reference sample customers and 5 have a NULL submitter. There are no administrator-attributed observations in the seed.
 
@@ -73,9 +73,17 @@ List 401 includes two units of bananas and one each of eggs, rice, and bread. Li
 
 ## Part 3 · Scope and architecture
 
-The team's plan is a React browser client (JavaScript, HTML, CSS), an Express HTTP API on Node.js, and PostgreSQL. The API would manage prepared, parameterized SQL, transactions, authenticated sessions, server-side ownership and role checks, validation, and error responses. The client would present public, customer, and administrator views. The database scripts are historical artifacts. There is no application source, dependency manifest, or demonstrated live connection in the inspected workspace.
+The application is a React browser client (JavaScript, HTML, CSS), an Express HTTP API on Node.js, and PostgreSQL. The API manages prepared, parameterized SQL, transactions, authenticated sessions, server-side ownership and role checks, validation, and error responses. The client presents public, customer, and administrator views, with a separate home page for each role. As of the November 24 checkpoint, product browsing, search, single-product price comparison, and a read-only view of the seeded shopping lists work end to end.
 
-Prioritize product search and comparison, authentication, private list management, full-list comparison, and administrator price entry. Price history and aggregate statistics are secondary. The plan uses demonstration data and excludes retailer feeds, payments, routing, and AI features. The [use-case map](use-cases.md) describes UC01–UC14 and the limits of the existing SQL.
+The core scope, agreed on December 1, 2026, is:
+
+- **Public:** product search and comparison, store lookup, customer registration.
+- **Accounts:** login, logout, sessions, role-specific home pages, and working demo accounts for both roles. Administrators are provisioned, not self-registered.
+- **Customers:** private shopping lists; creating, renaming, and deleting lists; adding, updating, and removing items; whole-list price comparison.
+- **Administrators:** price entry (append-only, never overwriting history), views of price data, adding and editing products and stores, and a reports and statistics page.
+- **Throughout:** clear error and success messages, and small, necessary schema improvements.
+
+Price history and trend charts, location filtering, adding to lists from the catalog, multi-store basket optimization, and extra automated testing are stretch goals. The plan uses demonstration data and excludes retailer feeds, payments, and routing. The [use-case map](use-cases.md) describes UC01–UC15, their owners, and the limits of the existing SQL.
 
 ## Course requirements and dates
 
@@ -95,12 +103,12 @@ Use the assignment dates for planning. The PDFs state the clock time and the tea
 - For the final, prepare frontend and backend source, a database backup with structure and data, an inventory explaining every application file, a separate readable use-case report with the actual SQL and a brief explanation per operation, a contribution summary, and an evaluation with valid and invalid cases.
 - Be ready to run the application on a host brought to the demo or via remote access. The professor will test use cases and may ask for code explanations. There is no formal presentation requirement. Check subsequent instructions for packaging, supplied test data, and demo scheduling.
 
-The syllabus (pp. 4–6) requires substantial implementation by each student, permits adapting public code subject to the course rules, prohibits copying other students' or previous years' projects and outsourcing, and prohibits using AI systems to develop code or solutions. The team should author the assessed work and base its reports on its own evidence. The worksheets here organize preparation.
+The syllabus (pp. 4–6) requires substantial implementation by each student, permits adapting public code subject to the course rules, and prohibits copying other students' or previous years' projects and outsourcing. The team should author the assessed work and base its reports on its own evidence. The worksheets here organize preparation.
 
 ## Decisions still needed
 
-1. Confirm the instructor's accepted grocery use cases, including how admin provisioning satisfies the default handout's two registration paths and which admin reports are expected. The handout illustrates MD5 login. Clarify the permitted password-hashing approach and how the team will provision demonstration users.
+1. The team has agreed on its grocery use cases: administrators are provisioned rather than self-registered, and the reports page covers Q13, Q14, and Q16. Confirm the instructor accepts admin provisioning in place of the handout's second registration path. The handout illustrates MD5 login; the team proposes bcrypt and will state its choice in the final report. Demo users for both roles will be created by a script.
 2. Verify PostgreSQL approval. It is explicitly listed for Track A in the syllabus (pp. 3–4), but assignment p. 7 asks students to check before using a DBMS outside a list that omits PostgreSQL. Topic approval alone does not settle the DBMS wording.
 3. Check for grader feedback, updated hand-in instructions, or instructor-supplied test data relevant to Part 3.
-4. Agree on ID allocation, list deletion, decimal quantities, and empty-list behavior. Decide how to show incomplete branches, tied cheapest totals, and unknown prices. Keep historical customer/NULL submitters while enforcing the agreed rule for future price entry.
-5. Name owners and reviewers, check the course announcements, and collect evidence of each student's work before the checkpoint. Use the [work plan](work-plan.md), [progress worksheet](progress-report.md), and [evaluation plan](evaluation.md).
+4. Agree on the shared session contents, the schema changes for ID allocation and list deletion, decimal quantities, and empty-list behavior. Decide how to show incomplete branches, tied cheapest totals, and unknown prices. Keep historical customer/NULL submitters while enforcing the agreed rule for future price entry. Target: December 3.
+5. Owners and reviewers are named in the [work plan](work-plan.md). Record completion dates and review evidence there and in the [evaluation plan](evaluation.md) for the contribution summary.
