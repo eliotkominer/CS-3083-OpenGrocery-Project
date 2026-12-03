@@ -88,7 +88,9 @@ function CurrentPriceTable({ products }) {
             <tr key={product.product_id}>
               <th scope="row">
                 {product.name}
-                {product.brand && <span className="product-brand"> · {product.brand}</span>}
+                {[product.brand, product.variant].filter(Boolean).map((detail) => (
+                  <span key={detail} className="product-brand"> · {detail}</span>
+                ))}
               </th>
               <td>{Number(product.package_size)} {product.unit}</td>
               <td>{product.stores_with_price}</td>

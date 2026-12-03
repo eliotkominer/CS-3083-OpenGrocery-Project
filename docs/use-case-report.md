@@ -16,7 +16,9 @@ No session, or a user that no longer exists, returns `401`. A user with the wron
 
 **Ownership.** Shopping-list queries always include `user_id = <signed-in customer>`. A list that belongs to someone else is answered exactly like a list that does not exist (`404`), so its existence is not revealed.
 
-**Input checks.** IDs must be positive whole numbers. Quantities must be positive with at most two decimal places (matching `DECIMAL(10,2)`). List names are trimmed and must be 1–100 characters. Invalid input returns `400` with a message.
+**Input checks.** IDs must be positive whole numbers. Quantities must be positive with at most two decimal places (matching `DECIMAL(10,2)`). List names are trimmed, must be 1–100 characters, and may not contain NUL characters, which PostgreSQL text cannot store. Invalid input returns `400` with a message.
+
+**Consistent reads.** When a page needs more than one query (list detail and list comparison), the queries run on one connection inside a `READ ONLY` transaction at `REPEATABLE READ` isolation (`backend/src/db/snapshot.js`). They all see the same snapshot, so a list changed at the same moment cannot make the item count disagree with the totals.
 
 **Schema changes used.** `database/04_part3_schema_changes.sql` gives new rows automatic IDs and creation times, and deletes a list's items when the list is deleted.
 
@@ -41,7 +43,7 @@ ORDER BY sl.created_at DESC, sl.list_id DESC;
 
 The left join keeps empty lists, which show 0 products. Newest lists come first.
 
-**Viewing one list** (`/lists/:listId` → `GET /api/lists/:listId`) runs two reads. The first confirms ownership; if it returns no row the response is `404`.
+**Viewing one list** (`/lists/:listId` → `GET /api/lists/:listId`) runs two reads in one snapshot. The first confirms ownership; if it returns no row the response is `404`.
 
 ```sql
 SELECT list_id, name, to_json(created_at) AS created_at
@@ -98,7 +100,7 @@ WHERE list_id = $1 AND user_id = $2;
 | Case | Result |
 | --- | --- |
 | Create "Party Snacks" | `201`, new list with the next ID and the current time |
-| Blank name, missing name, or 101 characters | `400` "List name is required and must be at most 100 characters" |
+| Blank name, missing name, 101 characters, or a NUL character | `400` "List name is required and must be at most 100 characters" |
 | Malformed JSON body | `400` "Malformed JSON body" |
 | Jordan renames or deletes Alex's list | `404`, list unchanged |
 | Delete a list with items | `204`; its items are gone too |
@@ -168,12 +170,12 @@ For update and remove, no affected row returns `404` "That product is not on thi
 ## UC10 · Customer compares a list's total across stores
 
 - **Entry point:** "Compare store totals" on `/lists/:listId` → `/lists/:listId/compare` → `GET /api/lists/:listId/compare`
-- **Access:** signed-in customer, own list only (ownership read as in UC07, `404` otherwise)
+- **Access:** signed-in customer, own list only (ownership read as in UC07, `404` otherwise). The ownership read, the comparison, and the item count run in one snapshot.
 - **Based on:** Q04 (latest price per store and product) and Q09 (whole-list totals), generalized to any list and extended to report coverage
 
 ```sql
 WITH list_items AS (
-  SELECT item.product_id, item.quantity, product.name
+  SELECT item.product_id, item.quantity, product.name, product.variant
   FROM ShoppingListItem AS item
   JOIN Product AS product ON product.product_id = item.product_id
   WHERE item.list_id = $1
@@ -196,7 +198,9 @@ WITH list_items AS (
     COUNT(*)::int AS item_count,
     SUM(list_items.quantity * latest.price) AS priced_total,
     COALESCE(
-      json_agg(json_build_object('product_id', list_items.product_id, 'name', list_items.name)
+      json_agg(json_build_object('product_id', list_items.product_id,
+                                 'name', list_items.name,
+                                 'variant', list_items.variant)
                ORDER BY list_items.name, list_items.product_id)
         FILTER (WHERE latest.price IS NULL),
       '[]'
@@ -221,12 +225,12 @@ ORDER BY complete DESC,
 SELECT COUNT(*)::int AS item_count FROM ShoppingListItem WHERE list_id = $1;
 ```
 
-Every store is paired with every list item, then matched to that store's latest price for the item. A missing price stays unknown (NULL), never zero. A store is **complete** only when it has a price for every item; only complete stores get a total, rounded to cents. Incomplete stores are listed separately with the items they have no price for. The page names the cheapest complete store, or all of them if there is a tie, and shows its own message for an empty list or when no store is complete.
+Every store is paired with every list item, then matched to that store's latest price for the item. A missing price stays unknown (NULL), never zero. A store is **complete** only when it has a price for every item; only complete stores get a total, rounded to cents. Incomplete stores are listed separately with the items they have no price for, including each item's variant so different packages stay distinguishable. The page names the cheapest complete store, or all of them if there is a tie, and shows its own message for an empty list or when no store is complete.
 
 | Case | Result |
 | --- | --- |
 | List 401 (Alex) | ALDI 103 $11.25 (cheapest), Walmart 101 $12.67, Target 102 $13.25, Walmart 104 $14.55 — matches Q09 |
-| List 402 (Jordan) | Walmart 101 $8.03, Walmart 104 $8.77; Target 102 and ALDI 103 listed as missing Whole Milk |
+| List 402 (Jordan) | Walmart 101 $8.03, Walmart 104 $8.77; Target 102 and ALDI 103 listed as missing "Whole Milk (Whole)" |
 | Empty list | `item_count` 0, no stores; page says the list has no items |
 | Another customer's list | `404` |
 
@@ -270,7 +274,7 @@ GROUP BY category
 ORDER BY product_count DESC, category;
 ```
 
-**Current prices across stores** (Q14 extended with lowest and highest, table). The left join keeps products with no recorded price, such as Papaya.
+**Current prices across stores** (Q14 extended with lowest and highest, table). The left join keeps products with no recorded price, such as Papaya. Each row shows the product's brand and variant.
 
 ```sql
 WITH ranked_prices AS (

@@ -5,9 +5,19 @@ import { parseId } from "../validation.js";
 // Development-only stand-in for the login routes. It starts a real session
 // for an existing user so features behind requireLogin can be exercised
 // before /api/auth exists. Mounted only when ENABLE_DEV_LOGIN=true outside
-// production; remove it once the login routes are merged.
+// production, and answers only requests from this machine (the Vite dev
+// proxy connects from localhost). Remove it once the login routes are merged.
 
 const router = express.Router();
+const LOOPBACK_ADDRESSES = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+
+router.use((req, res, next) => {
+  if (!LOOPBACK_ADDRESSES.has(req.socket.remoteAddress)) {
+    return res.status(404).json({ error: "Not found" });
+  }
+
+  next();
+});
 
 router.get("/:userId", async (req, res) => {
   const userId = parseId(req.params.userId);

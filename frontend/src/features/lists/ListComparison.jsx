@@ -9,6 +9,10 @@ function storeName(store) {
   return store.branch_name ? `${store.retailer_name}, ${store.branch_name}` : store.retailer_name;
 }
 
+function itemLabel(item) {
+  return item.variant ? `${item.name} (${item.variant})` : item.name;
+}
+
 function StoreAddress({ store }) {
   return (
     <>
@@ -71,7 +75,7 @@ function IncompleteStores({ stores, itemCount }) {
               <th scope="row">{storeName(store)}</th>
               <td><StoreAddress store={store} /></td>
               <td>{store.priced_items} of {itemCount}</td>
-              <td>{store.missing_items.map((item) => item.name).join(", ")}</td>
+              <td>{store.missing_items.map(itemLabel).join(", ")}</td>
             </tr>
           ))}
         </tbody>

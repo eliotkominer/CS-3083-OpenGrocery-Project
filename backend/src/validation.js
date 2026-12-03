@@ -27,8 +27,10 @@ export function parseQuantity(value) {
   return Number(trimmed) > 0 ? trimmed : null;
 }
 
+// PostgreSQL text cannot store NUL characters, so they are rejected here
+// rather than failing later as a database error.
 export function parseRequiredText(value, maxLength) {
-  if (typeof value !== "string") {
+  if (typeof value !== "string" || value.includes("\0")) {
     return null;
   }
 

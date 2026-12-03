@@ -45,4 +45,15 @@ For each executed check, record the date, tester, database state, steps, expecte
 | Invalid IDs and unknown routes | Clear `400`/`404` JSON errors | `/api/lists/abc` and `/0` → `400`; unknown `/api/…` → `404` |
 | Browser console | No unexpected errors | None, apart from the deliberate `400`/`403`/`404` responses |
 
+### Re-test after review (December 3, 2026)
+
+Same setup, after addressing the review on PR #6. The full API suite was re-run with no `500` responses and unchanged results.
+
+| Check | Expected | Actual |
+| --- | --- | --- |
+| NUL character in a list name | `400` instead of a database error | Create and rename with `bad\u0000name` both return `400` with the list-name message |
+| Development login from another machine | Refused even when enabled | Request to the machine's network address returned `404`; the same request from localhost still signs in (`302`) |
+| Consistent multi-query reads | Detail and comparison queries share one snapshot; connections are always returned | 30 comparisons and 30 refused list reads in parallel all returned the expected status; afterwards all 10 pool connections were idle |
+| Variants shown | Missing items and the reports table identify the package | Comparison shows "Whole Milk (Whole)"; reports show "Bread · Wonder · Classic White" and "Large Eggs · Dozen" |
+
 Pending until the login routes are merged: repeat the ownership and role checks with real logins and the demo accounts.
