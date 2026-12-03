@@ -78,7 +78,7 @@ Everything in this section is required for the final submission. Product browsin
 
 ## API agreement
 
-Routes marked "done" exist on `main`. The others are proposed. Agree JSON shapes and error responses before coding. The browser never connects directly to PostgreSQL; database credentials stay with the backend.
+Routes marked "done" are implemented. Eliot's routes require a customer or administrator session as described in the [shared technical contract](shared-technical-contract.md). The others are proposed. Agree JSON shapes and error responses before coding. The browser never connects directly to PostgreSQL; database credentials stay with the backend.
 
 | Method and route | Purpose | Owner | Status |
 | --- | --- | --- | --- |
@@ -88,22 +88,16 @@ Routes marked "done" exist on `main`. The others are proposed. Agree JSON shapes
 | POST /api/auth/register, /login, /logout; GET /api/auth/me | Customer registration and sessions | Alp | Planned |
 | POST /api/admin/prices | Add a dated price observation | Alp | Planned |
 | POST, PATCH /api/admin/products, /api/admin/stores | Add and edit products and stores | Alp | Planned |
-| GET /api/admin/reports | Statistics for the reports page | Eliot | Planned |
-| GET /api/lists | The signed-in customer's lists (currently all seeded lists, read-only) | Eliot | Read-only version done |
-| GET /api/lists/:listId | Items and quantities of an owned list | Eliot | Read-only version done |
-| POST /api/lists; PATCH, DELETE /api/lists/:listId | Create, rename, delete an owned list | Eliot | Planned |
-| POST, PATCH, DELETE /api/lists/:listId/items | Add, update, remove list items | Eliot | Planned |
-| GET /api/lists/:listId/compare | Complete list cost across stores, with coverage | Eliot | Planned |
+| GET /api/admin/reports?from&to | Statistics for the reports page | Eliot | Done |
+| GET /api/lists | The signed-in customer's lists | Eliot | Done |
+| GET /api/lists/:listId | Items and quantities of an owned list | Eliot | Done |
+| POST /api/lists; PATCH, DELETE /api/lists/:listId | Create, rename, delete an owned list | Eliot | Done |
+| POST /api/lists/:listId/items; PATCH, DELETE /api/lists/:listId/items/:productId | Add, update, remove list items | Eliot | Done |
+| GET /api/lists/:listId/compare | Complete list cost across stores, with coverage | Eliot | Done |
 
-## Shared decisions to confirm now
+## Shared decisions
 
-Agree on these before December 3, so list work and administrator work can proceed against a stand-in session while authentication is built.
-
-1. **Session contents.** What the session stores (proposed: `userId` and `role`) and the middleware names for "must be logged in" and "must be an administrator." Every protected route checks the session on the server and confirms the role from the database.
-2. **Password hashing.** bcrypt is proposed. The handout illustrates MD5, so the final report states which was used and why.
-3. **Demo accounts.** Working credentials for at least one customer and one administrator, created by a script rather than the `DEMO_HASH_*` placeholders.
-4. **Schema changes.** Which small changes to make, such as automatic ID generation, a `created_at` default, and deleting a list's items with the list. Also decide whether to edit the Part 2 scripts or add a separate Part 3 SQL file, and keep the seed data loading cleanly either way.
-5. **Errors and messages.** A shared JSON error shape (currently `{ "error": "..." }`) and how success and failure messages are shown in the browser.
+Agreed on December 1, 2026 and recorded in the [shared technical contract](shared-technical-contract.md): session contents, login and sign-up responses, password hashing, demo accounts, automatic IDs, timestamp defaults, list deletion, error and success responses, and how schema changes are applied. The schema changes are in [`database/04_part3_schema_changes.sql`](../database/04_part3_schema_changes.sql).
 
 ## Database rules
 

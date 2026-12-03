@@ -24,6 +24,6 @@ The stack is React with JavaScript, HTML, and CSS in the browser, an Express API
 | [Work plan](docs/work-plan.md) and [progress report](docs/progress-report.md) | Agreed split and dates, and the November checkpoint evidence sheet     |
 | [Evaluation](docs/evaluation.md) and [file inventory](docs/file-inventory.md) | Checks to run before the demo and an index of project files            |
 
-For a fresh PostgreSQL database, start with [the table definitions](database/01_create_tables.sql), load [the demonstration data](database/02_insert_data.sql), and then run [the example queries](database/03_queries_and_results.sql).
+For a fresh PostgreSQL database, start with [the table definitions](database/01_create_tables.sql), load [the demonstration data](database/02_insert_data.sql), and apply [the Part 3 schema changes](database/04_part3_schema_changes.sql). [The example queries](database/03_queries_and_results.sql) can be run at any point after the data is loaded. The backend also needs `SESSION_SECRET` in `backend/.env`; see `backend/.env.example`.
 
 The team keeps course PDFs in its external course folder.

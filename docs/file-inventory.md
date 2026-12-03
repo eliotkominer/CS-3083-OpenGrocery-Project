@@ -9,10 +9,12 @@
 | [database/01_create_tables.sql](../database/01_create_tables.sql) | Submitted schema with seven table definitions and constraints |
 | [database/02_insert_data.sql](../database/02_insert_data.sql) | Submitted fictional rows with explicit IDs and dated price observations |
 | [database/03_queries_and_results.sql](../database/03_queries_and_results.sql) | Submitted Q01–Q18 with descriptive comments |
+| [database/04_part3_schema_changes.sql](../database/04_part3_schema_changes.sql) | Part 3 schema changes: automatic IDs, timestamp defaults, list-item cascade, role check |
 | [project-context.md](project-context.md) | Historical design, SQL baseline, course requirements, and open decisions |
 | [use-cases.md](use-cases.md) | Agreed grocery use cases with owners, status, and Part 2 query cross-reference |
 | [work-plan.md](work-plan.md) | Agreed split, owners, reviewers, and dates through December 8 |
 | [progress-report.md](progress-report.md) | Internal worksheet for gathering evidence before the mandatory report |
+| [use-case-report.md](use-case-report.md) | Each implemented use case with its checks and the exact SQL it executes |
 | [evaluation.md](evaluation.md) | Expected behavior and checks for the team to run |
 | [part3-implementation-plan.md](part3-implementation-plan.md) | Agreed Part 3 scope, ownership, API routes, shared decisions, milestones, and stretch goals |
 | [file-inventory.md](file-inventory.md) | This index and the reference-file locations |

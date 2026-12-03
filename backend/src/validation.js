@@ -1,0 +1,51 @@
+// Input parsers shared by the routes. Each returns the cleaned value, or null
+// when the input is invalid, so routes can answer with a 400 response.
+
+const MAX_INTEGER_ID = 2_147_483_647;
+
+export function parseId(value) {
+  const text = typeof value === "number" ? String(value) : value;
+
+  if (typeof text !== "string" || !/^\d{1,10}$/.test(text)) {
+    return null;
+  }
+
+  const id = Number(text);
+  return id >= 1 && id <= MAX_INTEGER_ID ? id : null;
+}
+
+// Matches DECIMAL(10,2) with a positive value. Returned as a string so the
+// exact decimal reaches PostgreSQL without floating-point rounding.
+export function parseQuantity(value) {
+  const text = typeof value === "number" ? String(value) : value;
+
+  if (typeof text !== "string" || !/^\d{1,8}(\.\d{1,2})?$/.test(text.trim())) {
+    return null;
+  }
+
+  const trimmed = text.trim();
+  return Number(trimmed) > 0 ? trimmed : null;
+}
+
+// PostgreSQL text cannot store NUL characters, so they are rejected here
+// rather than failing later as a database error.
+export function parseRequiredText(value, maxLength) {
+  if (typeof value !== "string" || value.includes("\0")) {
+    return null;
+  }
+
+  const trimmed = value.trim();
+  return trimmed.length > 0 && trimmed.length <= maxLength ? trimmed : null;
+}
+
+// Accepts a calendar date written as YYYY-MM-DD.
+export function parseDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return null;
+  }
+
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)
+    ? value
+    : null;
+}

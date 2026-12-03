@@ -12,15 +12,15 @@ These are the team's Part 3 workflows, with the scope and owners agreed on Decem
 | UC04 | Public · look up stores | Alp | Planned | Q01 joins retailers and branches, Q13 counts branches, and Q18 filters to Albany, NY. Keep store IDs visible where a retailer has multiple branches. |
 | UC05 | Public · register a customer | Alp | Planned | New account insert and input validation. The unique email constraint supports duplicate handling. Public registration creates customers only; administrators are provisioned, not self-registered. |
 | UC06 | Account holder · log in and out | Alp | Planned | Credential lookup, hash verification, role-specific home pages, session creation and destruction. A failed login shows a message. Q03 lists users and roles for inspection only. Working demo accounts for both roles. |
-| UC07 | Customer · view own lists | Eliot | Read-only version done | Q07 joins lists to owners and Q17 summarizes contents. Currently shows all seeded lists without login; scope reads to the signed-in owner. |
-| UC08 | Customer · create, rename, delete a list | Eliot | Planned | Owner-scoped writes. ID assignment and deletion of child items depend on the agreed schema changes. |
-| UC09 | Customer · add, update, remove a list item | Eliot | Planned | Q08 reads list 401. Owner-scoped writes using the list/product key, validate decimal quantities, and define behavior when the product is already on the list. |
-| UC10 | Customer · compare a selected list | Eliot | Planned | Q09 returns only complete totals for 401. Bind the chosen owned list, display coverage and the cheapest complete option, and handle empty lists. |
+| UC07 | Customer · view own lists | Eliot | Done | Q07 joins lists to owners and Q17 summarizes contents. Reads are scoped to the signed-in owner. |
+| UC08 | Customer · create, rename, delete a list | Eliot | Done | Owner-scoped writes. New IDs and creation times come from the database defaults; deleting a list removes its items by cascade. |
+| UC09 | Customer · add, update, remove a list item | Eliot | Done | Q08 reads list 401. Owner-scoped writes using the list/product key, with positive decimal quantities. Adding a product already on the list is rejected; the customer changes its quantity instead. |
+| UC10 | Customer · compare a selected list | Eliot | Done | Q09 returns only complete totals for 401. Binds the chosen owned list, shows the cheapest complete store (including ties), stores missing prices with the missing items, and an empty-list message. |
 | UC11 | Administrator · add a price observation | Alp | Planned | Server-authorized insert for an existing store and product. Record the submitter and observation time. Price records are append-only: a correction is a new observation, and earlier observations are never updated or deleted. |
 | UC12 | Administrator · inspect price data | Alp | Planned | Q10 shows attributed observations, Q11 shows those without a submitter, and Q12 identifies gaps. |
 | UC13 | Administrator · add and edit products | Alp | Planned | Server-authorized insert and update on `Product`. After a change, show the full product list as confirmation. |
 | UC14 | Administrator · add and edit stores | Alp | Planned | Server-authorized insert and update on `Store` for an existing retailer. After a change, show the full store list as confirmation. |
-| UC15 | Administrator · view reports and statistics | Eliot | Planned | Q13 counts stores per retailer, Q14 averages current prices across covered stores, and Q16 counts products per category. Present as a table or bar chart. |
+| UC15 | Administrator · view reports and statistics | Eliot | Done | Q13 counts stores per retailer, Q14 averages current prices across covered stores, and Q16 counts products per category. Shown as bar charts and a table, with monthly price-observation counts for a chosen date range. |
 
 Every use case shows a clear success or error message. After a failed action, the home page displays the error.
 
@@ -46,4 +46,4 @@ Q05 (product 202), Q08/Q09 (list 401), Q15 (store 101/product 202), and Q18 (Alb
 
 ## Final report worksheet
 
-For each implemented use case, record its actor, entry point, expected inputs, session/ownership checks, exact SQL with bound parameters, explanation of the rows read or written, and a reproducible success and failure case. Mark omitted or partial workflows accurately. Each teammate documents the SQL for the use cases they own.
+For each implemented use case, record its actor, entry point, expected inputs, session/ownership checks, exact SQL with bound parameters, explanation of the rows read or written, and a reproducible success and failure case. Mark omitted or partial workflows accurately. Each teammate documents the SQL for the use cases they own in the [use-case report](use-case-report.md).

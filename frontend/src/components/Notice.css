@@ -1,0 +1,18 @@
+.notice {
+  margin-block: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-inline-start: 4px solid;
+  border-radius: 4px;
+  color: var(--text-h);
+  text-align: start;
+}
+
+.notice-success {
+  border-color: #2e7d32;
+  background: rgba(46, 125, 50, 0.1);
+}
+
+.notice-error {
+  border-color: #c62828;
+  background: rgba(198, 40, 40, 0.1);
+}
