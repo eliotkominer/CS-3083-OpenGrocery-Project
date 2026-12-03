@@ -4,6 +4,7 @@ import session from "express-session";
 import pool from "./db/pool.js";
 import productsRouter from "./routes/products.js";
 import listsRouter from "./routes/lists.js";
+import adminReportsRouter from "./routes/adminReports.js";
 import devSessionRouter from "./routes/devSession.js";
 
 const app = express();
@@ -42,6 +43,7 @@ app.get("/api/health/db", async (req, res) => {
 
 app.use("/api/products", productsRouter);
 app.use("/api/lists", listsRouter);
+app.use("/api/admin/reports", adminReportsRouter);
 
 if (process.env.ENABLE_DEV_LOGIN === "true" && process.env.NODE_ENV !== "production") {
   app.use("/api/dev/login", devSessionRouter);
