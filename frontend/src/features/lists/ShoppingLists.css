@@ -56,3 +56,59 @@
 .list-table-scroll time {
   white-space: nowrap;
 }
+
+.shopping-lists h3 {
+  margin-block: 1.5rem 0.5rem;
+  color: var(--text-h);
+}
+
+.list-meta {
+  margin-block-end: 1rem;
+}
+
+.inline-form,
+.list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-block: 1rem;
+}
+
+.inline-form input:not([type="number"]),
+.inline-form select {
+  min-inline-size: min(18rem, 100%);
+}
+
+.inline-form input[type="number"] {
+  inline-size: 6rem;
+}
+
+.quantity-form {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.quantity-form input {
+  inline-size: 5.5rem;
+}
+
+.shopping-lists button.danger {
+  color: #c62828;
+}
+
+.badge {
+  display: block;
+  color: var(--text-h);
+}
+
+.comparison-summary {
+  margin-block: 1rem;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.list-table-scroll + .list-table-scroll {
+  margin-block-start: 1.5rem;
+}
