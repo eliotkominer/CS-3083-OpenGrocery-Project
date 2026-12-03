@@ -7,11 +7,11 @@ The team has two members, Alp and Eliot. This plan records the split agreed on D
 | Before the progress checkpoint | Both | Shared React, Express, and PostgreSQL foundation (PR #1). |
 | By November 24 (done) | Alp, Eliot reviews | Product catalog, search, and price comparison by store (PR #2). |
 | By November 24 (done) | Eliot, Alp reviews | Read-only view of seeded shopping lists and their items (PR #3). |
-| By December 1 | Both | Agree session contents, password hashing, demo accounts, schema changes, and error/message conventions. |
+| By December 1 (done) | Both | Agree session contents, password hashing, demo accounts, schema changes, and error/message conventions (PR #5). |
 | By December 3 | Alp, Eliot reviews | Registration, login, logout, sessions, role-specific home pages, working demo accounts for both roles. |
-| By December 3 | Eliot, Alp reviews | Shopping lists private to the signed-in customer. |
+| By December 3 (done December 2) | Eliot, Alp reviews | Shopping lists private to the signed-in customer. |
 | By December 5 | Alp, Eliot reviews | Administrator price entry, store lookup, administrator views, product and store management (add and edit). |
-| By December 5 | Eliot, Alp reviews | Create, rename, delete lists; add, update, remove items; whole-list price comparison; administrator reports and statistics page. |
+| By December 5 (done December 2) | Eliot, Alp reviews | Create, rename, delete lists; add, update, remove items; whole-list price comparison; administrator reports and statistics page. Also the shared schema changes, login checks, and session setup these depend on. |
 | By December 5 | Both | Error and success messages throughout the application; agreed schema changes applied and documented. |
 | December 6–8 | Alp | Database backup, setup instructions, file inventory. |
 | December 6–8 | Eliot | Evaluation, work plan, and contribution summary. |
