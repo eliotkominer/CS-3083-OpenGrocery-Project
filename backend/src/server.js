@@ -1,30 +1,45 @@
 import "dotenv/config";
+import connectPgSimple from "connect-pg-simple";
 import express from "express";
 import session from "express-session";
 import pool from "./db/pool.js";
 import productsRouter from "./routes/products.js";
 import listsRouter from "./routes/lists.js";
 import adminReportsRouter from "./routes/adminReports.js";
-import devSessionRouter from "./routes/devSession.js";
+import authRouter from "./routes/auth.js";
+import { SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS } from "./middleware/auth.js";
+import { requireCsrf } from "./middleware/csrf.js";
 
 const app = express();
 const port = Number(process.env.PORT) || 3001;
+const PgSessionStore = connectPgSimple(session);
 
 if (!process.env.SESSION_SECRET) {
   console.error("SESSION_SECRET is not set. Add it to backend/.env (see .env.example).");
   process.exit(1);
 }
 
-app.use(express.json());
+if (process.env.TRUST_PROXY) {
+  app.set("trust proxy", process.env.TRUST_PROXY);
+}
+
 app.use(
   session({
-    name: "opengrocery.sid",
+    name: SESSION_COOKIE_NAME,
     secret: process.env.SESSION_SECRET,
+    store: new PgSessionStore({
+      pool,
+      disableTouch: true,
+      errorLog: (message, error) => console.error(message, error.code ?? error.name),
+    }),
     resave: false,
+    rolling: false,
     saveUninitialized: false,
-    cookie: { httpOnly: true, sameSite: "lax" },
+    cookie: { ...SESSION_COOKIE_OPTIONS, secure: "auto", maxAge: 30 * 24 * 60 * 60 * 1000 },
   }),
 );
+app.use("/api", requireCsrf);
+app.use(express.json());
 
 app.get("/api/health", (req, res) => {
   res.json({ status: "ok" });
@@ -44,11 +59,7 @@ app.get("/api/health/db", async (req, res) => {
 app.use("/api/products", productsRouter);
 app.use("/api/lists", listsRouter);
 app.use("/api/admin/reports", adminReportsRouter);
-
-if (process.env.ENABLE_DEV_LOGIN === "true" && process.env.NODE_ENV !== "production") {
-  app.use("/api/dev/login", devSessionRouter);
-  console.warn("Development login is enabled at /api/dev/login/:userId");
-}
+app.use("/api/auth", authRouter);
 
 app.use("/api", (req, res) => {
   res.status(404).json({ error: "Not found" });
@@ -57,7 +68,8 @@ app.use("/api", (req, res) => {
 // Mount API routes above these handlers.
 app.use("/api", (error, req, res, next) => {
   if (res.headersSent) {
-    return next(error);
+    console.error("API request failed after headers were sent:", error.code ?? error.name);
+    return next(new Error("Unexpected server error"));
   }
 
   if (error instanceof URIError && error.status === 400) {
@@ -72,7 +84,7 @@ app.use("/api", (error, req, res, next) => {
     return res.status(413).json({ error: "Request body is too large" });
   }
 
-  console.error("Unhandled API error:", error);
+  console.error("Unhandled API error:", error.code ?? error.name);
   res.status(500).json({ error: "Unexpected server error" });
 });
 

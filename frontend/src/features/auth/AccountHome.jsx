@@ -1,0 +1,29 @@
+import { useEffect } from "react";
+import { Link } from "react-router";
+import { useAuth } from "./useAuth.js";
+
+export default function AccountHome() {
+  const { user } = useAuth();
+  const admin = user.role === "admin";
+
+  useEffect(() => {
+    document.title = `OpenGrocery | ${admin ? "Administrator home" : "Customer home"}`;
+  }, [admin]);
+
+  return (
+    <section className="account-page account-home">
+      <h2 tabIndex={-1}>Welcome, {user.name}</h2>
+      {admin && <p>Administrator</p>}
+      <ul className="home-actions">
+        {admin ? (
+          <li><Link to="/admin/reports"><strong>View administrator reports</strong><span>Review store coverage and current prices.</span></Link></li>
+        ) : (
+          <>
+            <li><Link to="/products"><strong>Browse and compare products</strong><span>Find the latest prices at individual stores.</span></Link></li>
+            <li><Link to="/lists"><strong>Manage shopping lists</strong><span>Compare the total cost of an entire list.</span></Link></li>
+          </>
+        )}
+      </ul>
+    </section>
+  );
+}
