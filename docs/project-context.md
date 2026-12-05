@@ -107,7 +107,7 @@ The syllabus (pp. 4–6) requires substantial implementation by each student, pe
 
 ## Decisions still needed
 
-1. The team has agreed on its grocery use cases: administrators are provisioned rather than self-registered, and the reports page covers Q13, Q14, and Q16. Confirm the instructor accepts admin provisioning in place of the handout's second registration path. The handout illustrates MD5 login; the team proposes bcrypt and will state its choice in the final report. Demo users for both roles will be created by a script.
+1. Public registration creates customers, and the reports page covers Q13, Q14, and Q16. Instructor acceptance of administrator provisioning in place of the handout's second registration path remains open. The authentication API uses bcrypt, and the provisioning script supplies passwords for existing demo users in both roles. [Provisioning steps](../README.md#provision-demonstration-accounts)
 2. Verify PostgreSQL approval. It is explicitly listed for Track A in the syllabus (pp. 3–4), but assignment p. 7 asks students to check before using a DBMS outside a list that omits PostgreSQL. Topic approval alone does not settle the DBMS wording.
 3. Check for grader feedback, updated hand-in instructions, or instructor-supplied test data relevant to Part 3.
 4. Session contents, ID allocation, timestamp defaults, and list deletion are agreed in the [shared technical contract](shared-technical-contract.md) and applied by `database/04_part3_schema_changes.sql`. Lists accept positive decimal quantities; empty lists, incomplete branches, tied cheapest totals, and unknown prices each have their own message. Keep historical customer/NULL submitters while enforcing the agreed rule for future price entry.

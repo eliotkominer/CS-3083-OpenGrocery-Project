@@ -10,6 +10,31 @@
 | [database/02_insert_data.sql](../database/02_insert_data.sql) | Submitted fictional rows with explicit IDs and dated price observations |
 | [database/03_queries_and_results.sql](../database/03_queries_and_results.sql) | Submitted Q01–Q18 with descriptive comments |
 | [database/04_part3_schema_changes.sql](../database/04_part3_schema_changes.sql) | Part 3 schema changes: automatic IDs, timestamp defaults, list-item cascade, role check |
+| [database/05_authentication_schema.sql](../database/05_authentication_schema.sql) | Requires canonical email values and creates the PostgreSQL session table and expiry index |
+| [database/06_demo_accounts.sql](../database/06_demo_accounts.sql) | Updates placeholder hashes for the three seeded demo accounts with bound values |
+| [database/07_authentication_hardening.sql](../database/07_authentication_hardening.sql) | Enforces the API's canonical email format and converts trusted session deadlines into absolute timestamps |
+| [backend/.env.example](../backend/.env.example) | PostgreSQL and session settings, trusted HTTPS proxy configuration, and the private demo file location |
+| [backend/package.json](../backend/package.json), [package-lock.json](../backend/package-lock.json) | Backend commands and pinned dependency tree, including bcryptjs and connect-pg-simple |
+| [backend/scripts/provisionDemoAccounts.js](../backend/scripts/provisionDemoAccounts.js) | Validates demo passwords and applies migration 06 as one transaction |
+| [backend/src/server.js](../backend/src/server.js) | Express startup, route mounts, session store and cookie options, and API error responses |
+| [backend/src/routes/auth.js](../backend/src/routes/auth.js) | Registration, password login, current-user retrieval, logout, and token bootstrap |
+| [backend/src/middleware/auth.js](../backend/src/middleware/auth.js) | Session creation and server-side checks for authenticated users and roles |
+| [backend/src/middleware/csrf.js](../backend/src/middleware/csrf.js) | Session token generation, legacy restoration, and centralized mutation checks |
+| [backend/src/passwords.js](../backend/src/passwords.js) | Shared bcrypt cost, byte limit, and new-password validation |
+| [backend/src/validation.js](../backend/src/validation.js) | Input parsers, including shared email normalization |
+| [backend/test/auth.test.js](../backend/test/auth.test.js), [csrf-fixture.js](../backend/test/csrf-fixture.js) | Database-backed authentication and CSRF regressions using provisioned demo accounts |
+| [backend/test/auth-faults.test.js](../backend/test/auth-faults.test.js) | TLS, timing, session write and delete failure checks, and the registration race regression |
+| [backend/test/auth-schema.test.js](../backend/test/auth-schema.test.js), [run-isolated-auth.sh](../backend/test/run-isolated-auth.sh) | Disposable database setup, migration verification, and API and optional browser suite entry point |
+| [frontend/src/main.jsx](../frontend/src/main.jsx), [App.jsx](../frontend/src/App.jsx), [App.css](../frontend/src/App.css) | Root providers, role-aware navigation, and shared account-page styles |
+| [frontend/src/AppRoutes.jsx](../frontend/src/AppRoutes.jsx) | Public and role-specific routes, including auth entry points and home pages |
+| [frontend/src/api/client.js](../frontend/src/api/client.js), [useApiData.js](../frontend/src/api/useApiData.js) | Same-origin requests, in-memory CSRF tokens, and abortable page data loading |
+| [frontend/src/features/auth/AuthProvider.jsx](../frontend/src/features/auth/AuthProvider.jsx), [useAuth.js](../frontend/src/features/auth/useAuth.js) | In-memory authentication state, session restoration, serialized mutations, and protected requests |
+| [frontend/src/features/auth/AuthPage.jsx](../frontend/src/features/auth/AuthPage.jsx) | Registration and login forms and their validation feedback |
+| [frontend/src/features/auth/RequireRole.jsx](../frontend/src/features/auth/RequireRole.jsx), [SessionStatus.jsx](../frontend/src/features/auth/SessionStatus.jsx) | Protected route gates and recoverable session feedback |
+| [frontend/src/features/auth/AccountHome.jsx](../frontend/src/features/auth/AccountHome.jsx), [authRules.js](../frontend/src/features/auth/authRules.js) | Role-specific homes, continuation allowlist, and password byte and character rules |
+| [frontend/src/features/lists/ShoppingLists.jsx](../frontend/src/features/lists/ShoppingLists.jsx), [ShoppingListDetail.jsx](../frontend/src/features/lists/ShoppingListDetail.jsx) | List and item workflows with account-scoped requests and notices |
+| [frontend/test/auth-rules.test.js](../frontend/test/auth-rules.test.js) | Redirect allowlist and registration password boundary checks |
+| [frontend/test/auth-browser.mjs](../frontend/test/auth-browser.mjs) | Chromium integration scenarios using the disposable database and private demo file |
 | [project-context.md](project-context.md) | Historical design, SQL baseline, course requirements, and open decisions |
 | [use-cases.md](use-cases.md) | Agreed grocery use cases with owners, status, and Part 2 query cross-reference |
 | [work-plan.md](work-plan.md) | Agreed split, owners, reviewers, and dates through December 8 |
@@ -17,9 +42,10 @@
 | [use-case-report.md](use-case-report.md) | Each implemented use case with its checks and the exact SQL it executes |
 | [evaluation.md](evaluation.md) | Expected behavior and checks for the team to run |
 | [part3-implementation-plan.md](part3-implementation-plan.md) | Agreed Part 3 scope, ownership, API routes, shared decisions, milestones, and stretch goals |
+| [shared-technical-contract.md](shared-technical-contract.md) | Session contents and expiry, authentication API, password policy, and migration order |
 | [file-inventory.md](file-inventory.md) | This index and the reference-file locations |
 
-The submitted SQL under `database/` was copied byte for byte. For final hand-in, inventory each actual frontend, backend, SQL, backup, and support file with its function and remove planning-only entries as appropriate.
+Scripts `01`–`03` are the submitted SQL. For final hand-in, inventory each actual frontend, backend, SQL, backup, and support file with its function and remove planning-only entries as appropriate.
 
 ## External course references
 

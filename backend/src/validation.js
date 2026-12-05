@@ -2,6 +2,7 @@
 // when the input is invalid, so routes can answer with a 400 response.
 
 const MAX_INTEGER_ID = 2_147_483_647;
+const EMAIL_PATTERN = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 
 export function parseId(value) {
   const text = typeof value === "number" ? String(value) : value;
@@ -36,6 +37,11 @@ export function parseRequiredText(value, maxLength) {
 
   const trimmed = value.trim();
   return trimmed.length > 0 && trimmed.length <= maxLength ? trimmed : null;
+}
+
+export function parseEmail(value) {
+  const email = parseRequiredText(value, 150)?.toLowerCase();
+  return email && EMAIL_PATTERN.test(email) ? email : null;
 }
 
 // Accepts a calendar date written as YYYY-MM-DD.

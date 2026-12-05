@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { apiRequest } from "../../api/client.js";
 import useApiData from "../../api/useApiData.js";
+import { useAuth } from "../auth/useAuth.js";
 import LoadError from "../../components/LoadError.jsx";
 import Notice from "../../components/Notice.jsx";
 import { LIST_ACCESS_MESSAGES } from "./accessMessages.js";
@@ -204,6 +204,7 @@ function AddItemForm({ items, onAdd }) {
 }
 
 function ListEditor({ listId }) {
+  const { request: apiRequest, user } = useAuth();
   const navigate = useNavigate();
   const { status, data, error, setData } = useApiData(`/api/lists/${encodeURIComponent(listId)}`);
   const [notice, setNotice] = useState(null);
@@ -227,7 +228,7 @@ function ListEditor({ listId }) {
       }
       return result ?? true;
     } catch (requestError) {
-      setNotice({ kind: "error", text: requestError.message });
+      if (requestError.name !== "AbortError") setNotice({ kind: "error", text: requestError.message });
       return null;
     }
   }
@@ -251,7 +252,7 @@ function ListEditor({ listId }) {
     const result = await attempt(() => apiRequest(listPath, { method: "DELETE" }));
     if (result) {
       navigate("/lists", {
-        state: { notice: { kind: "success", text: `Deleted "${listName}".` } },
+        state: { userId: user.user_id, notice: { kind: "success", text: `Deleted "${listName}".` } },
       });
     }
   }

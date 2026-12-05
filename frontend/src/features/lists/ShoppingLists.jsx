@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { apiRequest } from "../../api/client.js";
 import useApiData from "../../api/useApiData.js";
+import { useAuth } from "../auth/useAuth.js";
 import LoadError from "../../components/LoadError.jsx";
 import Notice from "../../components/Notice.jsx";
 import { LIST_ACCESS_MESSAGES } from "./accessMessages.js";
@@ -87,9 +87,10 @@ function ListTable({ lists }) {
 }
 
 export default function ShoppingLists() {
+  const { request, user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const [notice, setNotice] = useState(location.state?.notice ?? null);
+  const [notice, setNotice] = useState(location.state?.userId === user.user_id ? location.state.notice : null);
   const { status, data, error, setData } = useApiData("/api/lists");
 
   useEffect(() => {
@@ -106,12 +107,12 @@ export default function ShoppingLists() {
 
   async function createList(name) {
     try {
-      const { list } = await apiRequest("/api/lists", { method: "POST", body: { name } });
+      const { list } = await request("/api/lists", { method: "POST", body: { name } });
       setData((current) => ({ lists: [list, ...current.lists] }));
       setNotice({ kind: "success", text: `Created "${list.name}".` });
       return true;
     } catch (createError) {
-      setNotice({ kind: "error", text: createError.message });
+      if (createError.name !== "AbortError") setNotice({ kind: "error", text: createError.message });
       return false;
     }
   }

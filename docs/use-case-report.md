@@ -4,7 +4,7 @@ This report lists each implemented use case, how it is reached, the checks it pe
 
 ## Shared behavior
 
-**Sessions and roles.** After login, the session stores `userId` and `role` ([shared technical contract](shared-technical-contract.md)). Every protected request reloads the user from the database before doing anything else, so a removed account or changed role takes effect immediately:
+**Sessions and roles.** After sign-in, the PostgreSQL-backed session stores `userId`, `role`, and a CSRF token. Every protected request reloads the user from the database, so a removed account or changed role takes effect immediately. [Shared technical contract](shared-technical-contract.md)
 
 ```sql
 SELECT user_id, name, email, role
@@ -14,15 +14,97 @@ WHERE user_id = $1;   -- $1 = session userId
 
 No session, or a user that no longer exists, returns `401`. A user with the wrong role returns `403`. These checks run on the server in `backend/src/middleware/auth.js`, so a request that bypasses the browser is still refused.
 
+**CSRF protection.** `GET /api/auth/csrf` can create a ten-minute anonymous session using the store SQL in UC05. Express validates the `X-CSRF-Token` header against the current session before executing any mutation, including sign-in and registration. Invalid tokens produce `403` with `CSRF_INVALID`. Protected mutations without an authenticated session return `401`. Role and row-ownership checks still apply.
+
 **Ownership.** Shopping-list queries always include `user_id = <signed-in customer>`. A list that belongs to someone else is answered exactly like a list that does not exist (`404`), so its existence is not revealed.
 
 **Input checks.** IDs must be positive whole numbers. Quantities must be positive with at most two decimal places (matching `DECIMAL(10,2)`). List names are trimmed, must be 1–100 characters, and may not contain NUL characters, which PostgreSQL text cannot store. Invalid input returns `400` with a message.
 
 **Consistent reads.** When a page needs more than one query (list detail and list comparison), the queries run on one connection inside a `READ ONLY` transaction at `REPEATABLE READ` isolation (`backend/src/db/snapshot.js`). They all see the same snapshot, so a list changed at the same moment cannot make the item count disagree with the totals.
 
-**Schema changes used.** `database/04_part3_schema_changes.sql` gives new rows automatic IDs and creation times, and deletes a list's items when the list is deleted.
+**Schema changes used.** Migration `04` supplies automatic IDs, timestamp defaults, and list-item deletion by cascade. Migration `05` provides the session table. Migration `07` enforces the API's canonical email format and stores session expiry as an absolute instant. [04](../database/04_part3_schema_changes.sql) · [05](../database/05_authentication_schema.sql) · [07](../database/07_authentication_hardening.sql)
 
 ---
+
+## UC05 · Customer registration
+
+The public `POST /api/auth/register` route accepts `{ name, email, password }`. It trims the name, normalizes the email, validates the password, and hashes the original password with bcrypt at cost 12. Bcrypt gives each stored password a generated salt and makes credential guessing more expensive.
+
+```sql
+INSERT INTO "User" (name, email, password_hash, role)
+VALUES ($1, $2, $3, 'customer')
+ON CONFLICT (email) DO NOTHING
+RETURNING user_id, name, email, role;
+```
+
+The parameters are the cleaned name, canonical email, and bcrypt hash. The unique constraint resolves concurrent requests for the same address. An insert that returns no row produces `409`. Successful automatic sign-in rotates the session and returns `201` with `{ user, csrfToken }`. If the session write fails after the account commit, the API returns `201` with `{ signInRequired: true }` and the account remains available for password login. Another registration for the same email returns `409`.
+
+The session store runs the following parameterized SQL to rotate, save, and retrieve sessions. The expiry arguments are Unix timestamps in seconds. A separate pruning query runs periodically.
+
+```sql
+DELETE FROM "session" WHERE sid = $1;
+
+INSERT INTO "session" (sess, expire, sid)
+SELECT $1, to_timestamp($2), $3
+ON CONFLICT (sid) DO UPDATE SET sess = $1, expire = to_timestamp($2)
+RETURNING sid;
+
+SELECT sess FROM "session" WHERE sid = $1 AND expire >= to_timestamp($2);
+
+DELETE FROM "session" WHERE expire < to_timestamp($1);
+```
+
+| Case | Verified result |
+| --- | --- |
+| Valid customer registration | `201` and immediate access to the customer's lists |
+| Two concurrent requests with equivalent email addresses | One `201` and one `409` |
+| Malformed input, blocked password, or supplied role | `400` with no account or session created |
+| Failed automatic sign-in while another browser logs in | The account and independent authenticated session remain valid |
+
+The browser exposes this operation at `/register`. It validates the minimum character and maximum UTF-8 byte lengths, displays any backend error, and opens the customer home using the returned session. If automatic sign-in fails, it opens `/login` with an account-created message. A new customer's list overview starts empty. [Verification results](evaluation.md#authentication-hardening-results)
+
+## UC06 · Account login, current user, and logout
+
+`POST /api/auth/login` accepts an email and password. The API normalizes the email, then runs the parameterized account lookup.
+
+```sql
+SELECT user_id, name, email, role, password_hash
+FROM "User"
+WHERE email = $1;
+```
+
+The handler performs one bcrypt cost-12 comparison per well-formed request. Missing accounts or unusable hashes use a fallback hash generated in the backend process. Failed credentials return the same `401`. Success invalidates the prior session, saves a fresh session using the UC05 store SQL, and returns `200` with `{ user, csrfToken }`. The public user fields are `user_id`, `name`, `email`, and `role`.
+
+`GET /api/auth/me` uses the shared session and public-user lookups and restores the current token. Its role reflects the account in PostgreSQL at request time. An anonymous, expired, or deleted-account session returns `401`. For a legacy authenticated session without a token, the [CSRF middleware](../backend/src/middleware/csrf.js) runs this parameterized update. Binding the session key and candidate token leaves the stored deadline untouched. Concurrent reads keep the first token saved.
+
+```sql
+UPDATE "session"
+SET sess = jsonb_set(sess::jsonb, '{csrfToken}', to_jsonb(COALESCE(sess->>'csrfToken', $2::text)))::json
+WHERE sid = $1 AND expire >= CURRENT_TIMESTAMP
+RETURNING sess->>'csrfToken' AS token;
+```
+
+`POST /api/auth/logout` uses `DELETE FROM "session" WHERE sid = $1` for the current authenticated session. It waits for PostgreSQL to confirm the delete, sets an expired cookie with the same name and path, and returns an empty `204`. A failure to delete returns `500`, and the client can retry. Other sessions for the account stay valid.
+
+In the browser, `/login` submits the same form for both roles. The router opens the corresponding home or resumes a permitted page. On refresh the authentication context checks `/api/auth/me` before mounting protected content. The navigation's **Log out** action returns to the public catalog after a confirmed sign-out. A previously authenticated protected request that returns `401` sends the user to login with an expiry notice.
+
+Provisioning runs the following SQL in one transaction. Each parameter is a bcrypt hash created from a private demo password. The provisioning script rolls back unless all three rows match.
+
+```sql
+WITH demo (user_id, name, role, password_hash) AS (
+  VALUES
+    (301, 'Alex Example', 'customer', $1::text),
+    (302, 'Jordan Example', 'customer', $2::text),
+    (304, 'Morgan Admin', 'admin', $3::text)
+)
+UPDATE "User" AS account
+SET password_hash = demo.password_hash
+FROM demo
+WHERE account.user_id = demo.user_id
+  AND account.name = demo.name
+  AND account.role = demo.role
+  AND account.password_hash LIKE 'DEMO#_HASH#_%' ESCAPE '#';
+```
 
 ## UC07 · Customer views their own lists
 
