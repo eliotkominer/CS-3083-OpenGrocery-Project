@@ -11,6 +11,7 @@ const EMPTY_STORE = {
   longitude: "",
 };
 
+// Form values are strings; missing values from the API become "".
 function toDraft(store) {
   if (!store) return EMPTY_STORE;
   return Object.fromEntries(
@@ -18,16 +19,27 @@ function toDraft(store) {
   );
 }
 
-// Add or edit a store. onSubmit receives the field values and resolves to
-// true when the change was saved.
+function Field({ id, label, children }) {
+  return (
+    <div>
+      <label htmlFor={id}>{label}</label>
+      {children}
+    </div>
+  );
+}
+
+// Add or edit a store. `store` is the store being edited, or absent for a new
+// one. `onSubmit` receives the field values and resolves to true when the
+// change was saved; a new-store form then clears itself.
 export default function StoreForm({ store, retailers, submitLabel, onSubmit, onCancel }) {
   const formId = useId();
   const [draft, setDraft] = useState(() => toDraft(store));
   const [saving, setSaving] = useState(false);
   const id = (name) => `${formId}-${name}`;
+  const coordinatesStarted = draft.latitude !== "" || draft.longitude !== "";
 
-  function update(name) {
-    return (event) => setDraft({ ...draft, [name]: event.target.value });
+  function bind(name) {
+    return { value: draft[name], onChange: (event) => setDraft({ ...draft, [name]: event.target.value }) };
   }
 
   async function handleSubmit(event) {
@@ -38,93 +50,79 @@ export default function StoreForm({ store, retailers, submitLabel, onSubmit, onC
     if (saved && !store) setDraft(EMPTY_STORE);
   }
 
-  const coordinatesStarted = draft.latitude !== "" || draft.longitude !== "";
-
   return (
     <form className="store-form" onSubmit={handleSubmit}>
-      <div>
-        <label htmlFor={id("retailer")}>Retailer</label>
-        <select id={id("retailer")} value={draft.retailer_id} onChange={update("retailer_id")} required>
+      <Field id={id("retailer")} label="Retailer">
+        <select id={id("retailer")} {...bind("retailer_id")} required>
           <option value="">Choose a retailer</option>
           {retailers.map((retailer) => (
             <option key={retailer.retailer_id} value={retailer.retailer_id}>{retailer.name}</option>
           ))}
         </select>
-      </div>
-      <div>
-        <label htmlFor={id("branch")}>Branch name (optional)</label>
-        <input id={id("branch")} value={draft.branch_name} onChange={update("branch_name")} maxLength={100} />
-      </div>
-      <div>
-        <label htmlFor={id("street")}>Street</label>
-        <input id={id("street")} value={draft.street} onChange={update("street")} maxLength={100} required />
-      </div>
-      <div>
-        <label htmlFor={id("city")}>City</label>
-        <input id={id("city")} value={draft.city} onChange={update("city")} maxLength={100} required />
-      </div>
-      <div>
-        <label htmlFor={id("state")}>State</label>
+      </Field>
+      <Field id={id("branch")} label="Branch name (optional)">
+        <input id={id("branch")} {...bind("branch_name")} maxLength={100} />
+      </Field>
+      <Field id={id("street")} label="Street">
+        <input id={id("street")} {...bind("street")} maxLength={100} required />
+      </Field>
+      <Field id={id("city")} label="City">
+        <input id={id("city")} {...bind("city")} maxLength={100} required />
+      </Field>
+      <Field id={id("state")} label="State">
         <input
           id={id("state")}
           className="state-input"
-          value={draft.state}
-          onChange={update("state")}
+          {...bind("state")}
           maxLength={2}
           pattern="[A-Za-z]{2}"
           title="Two-letter state code, such as NY"
           autoCapitalize="characters"
           required
         />
-      </div>
-      <div>
-        <label htmlFor={id("zip")}>ZIP code</label>
+      </Field>
+      <Field id={id("zip")} label="ZIP code">
         <input
           id={id("zip")}
-          className="coordinate-input"
-          value={draft.zip_code}
-          onChange={update("zip_code")}
+          className="short-input"
+          {...bind("zip_code")}
           inputMode="numeric"
           maxLength={10}
           pattern="\d{5}(-\d{4})?"
           title="Five digits, optionally followed by -1234"
           required
         />
-      </div>
-      <div>
-        <label htmlFor={id("latitude")}>Latitude (optional)</label>
+      </Field>
+      <Field id={id("latitude")} label="Latitude (optional)">
         <input
           id={id("latitude")}
-          className="coordinate-input"
+          className="short-input"
           type="number"
           inputMode="decimal"
           min="-90"
           max="90"
           step="0.000001"
-          value={draft.latitude}
-          onChange={update("latitude")}
+          {...bind("latitude")}
           required={coordinatesStarted}
         />
-      </div>
-      <div>
-        <label htmlFor={id("longitude")}>Longitude (optional)</label>
+      </Field>
+      <Field id={id("longitude")} label="Longitude (optional)">
         <input
           id={id("longitude")}
-          className="coordinate-input"
+          className="short-input"
           type="number"
           inputMode="decimal"
           min="-180"
           max="180"
           step="0.000001"
-          value={draft.longitude}
-          onChange={update("longitude")}
+          {...bind("longitude")}
           required={coordinatesStarted}
         />
-      </div>
+      </Field>
       <p className="store-form-hint">Give both coordinates or leave both blank.</p>
-      <div className="store-filter-actions">
+      <div className="store-form-actions">
         <button type="submit" disabled={saving}>{saving ? "Saving…" : submitLabel}</button>
-        {onCancel && <button type="button" onClick={onCancel}>Cancel</button>}
+        {onCancel && <button type="button" onClick={onCancel} disabled={saving}>Cancel</button>}
       </div>
     </form>
   );

@@ -1,3 +1,5 @@
+/* Store lookup, store detail, and store management pages. */
+
 .stores-page {
   max-inline-size: 64rem;
   margin: 2rem auto;
@@ -10,6 +12,11 @@
   margin-block-start: 0.75rem;
 }
 
+.stores-page h3 {
+  margin-block: 1.5rem 0.5rem;
+  color: var(--text-h);
+}
+
 .stores-page input,
 .stores-page select,
 .stores-page button {
@@ -17,10 +24,7 @@
   padding: 0.25rem 0.5rem;
 }
 
-.stores-page h3 {
-  margin-block: 1.5rem 0.5rem;
-  color: var(--text-h);
-}
+/* Filter and store forms: labelled fields that wrap onto new lines. */
 
 .store-filters,
 .store-form {
@@ -38,25 +42,28 @@
   gap: 0.25rem;
 }
 
-.store-filters input:not(.state-input),
+.store-filters > .store-form-actions,
+.store-form > .store-form-actions {
+  flex-direction: row;
+  gap: 0.5rem;
+}
+
+.store-filters input,
 .store-filters select,
-.store-form input:not(.state-input):not(.coordinate-input),
+.store-form input,
 .store-form select {
   min-inline-size: min(14rem, 100%);
 }
 
-.state-input {
+.stores-page .state-input {
+  min-inline-size: 0;
   inline-size: 4rem;
   text-transform: uppercase;
 }
 
-.coordinate-input {
+.stores-page .short-input {
+  min-inline-size: 0;
   inline-size: 8rem;
-}
-
-.store-filter-actions {
-  flex-direction: row !important;
-  gap: 0.5rem !important;
 }
 
 .store-form-hint {
@@ -64,6 +71,15 @@
   margin: 0;
   font-size: 0.9em;
 }
+
+.field-error {
+  margin: 0;
+  max-inline-size: 14rem;
+  font-size: 0.9em;
+  color: #c62828;
+}
+
+/* Tables scroll sideways on narrow screens instead of squeezing columns. */
 
 .store-table-scroll {
   overflow-x: auto;
@@ -95,6 +111,8 @@
 .store-edit-row > td {
   background: var(--social-bg);
 }
+
+/* Store detail facts. */
 
 .store-facts {
   display: flex;

@@ -1,6 +1,6 @@
 import express from "express";
 import pool from "../db/pool.js";
-import { STORE_COLUMNS, STORE_NOT_FOUND } from "../stores/storeQueries.js";
+import { SEARCH_STORES, STORE_NOT_FOUND, STORE_WITH_LATEST_PRICES } from "../stores/storeQueries.js";
 import { parseId, parseOptionalText, parseStateCode } from "../validation.js";
 
 // Public store lookup (UC04). Builds on Part 2 Q01 (retailers and their
@@ -47,27 +47,9 @@ router.get("/", async (req, res) => {
     return res.status(400).json({ error });
   }
 
-  const { rows } = await pool.query(
-    `
-      SELECT ${STORE_COLUMNS},
-        (SELECT COUNT(DISTINCT price.product_id)::int
-         FROM PriceRecord AS price
-         WHERE price.store_id = store.store_id) AS priced_products
-      FROM Store AS store
-      JOIN Retailer AS retailer ON retailer.retailer_id = store.retailer_id
-      WHERE ($1::text = ''
-          OR strpos(lower(retailer.name), lower($1)) > 0
-          OR strpos(lower(coalesce(store.branch_name, '')), lower($1)) > 0
-          OR strpos(lower(store.street), lower($1)) > 0
-          OR strpos(lower(store.city), lower($1)) > 0
-          OR strpos(store.zip_code, $1) > 0)
-        AND ($2::text IS NULL OR lower(store.city) = lower($2))
-        AND ($3::text IS NULL OR store.state = $3)
-        AND ($4::int IS NULL OR store.retailer_id = $4)
-      ORDER BY retailer.name, store.store_id;
-    `,
-    [filters.search, filters.city, filters.state, filters.retailerId],
-  );
+  const { rows } = await pool.query(SEARCH_STORES, [
+    filters.search, filters.city, filters.state, filters.retailerId,
+  ]);
 
   res.json({ stores: rows });
 });
@@ -80,33 +62,7 @@ router.get("/:storeId", async (req, res) => {
     return res.status(400).json({ error: "Invalid store ID" });
   }
 
-  const { rows } = await pool.query(
-    `
-      WITH ranked AS (
-        SELECT price_record_id, product_id, price, observed_at,
-          ROW_NUMBER() OVER (
-            PARTITION BY product_id
-            ORDER BY observed_at DESC, price_record_id DESC
-          ) AS observation_rank
-        FROM PriceRecord
-        WHERE store_id = $1
-      )
-      SELECT row_to_json(store_row) AS store,
-        product.product_id, product.name, product.brand, product.variant,
-        product.package_size::text AS package_size, product.unit, product.category,
-        ranked.price::text AS price, to_json(ranked.observed_at) AS observed_at
-      FROM (
-        SELECT ${STORE_COLUMNS}
-        FROM Store AS store
-        JOIN Retailer AS retailer ON retailer.retailer_id = store.retailer_id
-        WHERE store.store_id = $1
-      ) AS store_row
-      LEFT JOIN ranked ON ranked.observation_rank = 1
-      LEFT JOIN Product AS product ON product.product_id = ranked.product_id
-      ORDER BY product.category, product.name, product.product_id;
-    `,
-    [storeId],
-  );
+  const { rows } = await pool.query(STORE_WITH_LATEST_PRICES, [storeId]);
 
   if (rows.length === 0) {
     return res.status(404).json(STORE_NOT_FOUND);

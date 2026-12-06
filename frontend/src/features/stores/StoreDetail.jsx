@@ -2,7 +2,7 @@ import { useEffect, useId } from "react";
 import { Link, useParams } from "react-router";
 import useApiData from "../../api/useApiData.js";
 import LoadError from "../../components/LoadError.jsx";
-import { STORE_LOAD_MESSAGES, storeAddress, storeName } from "./storeText.js";
+import { storeAddress, storeCoordinates, storeLoadMessages, storeName } from "./storeText.js";
 import "./Stores.css";
 
 function PriceTable({ prices }) {
@@ -56,11 +56,7 @@ function StoreInfo({ storeId }) {
     return (
       <>
         <h2 tabIndex={-1}>Store</h2>
-        <LoadError
-          error={error}
-          messages={{ ...STORE_LOAD_MESSAGES, 400: "That is not a valid store ID." }}
-          fallback="Could not load the store."
-        />
+        <LoadError error={error} messages={storeLoadMessages(error)} fallback="Could not load the store." />
       </>
     );
   }
@@ -73,8 +69,8 @@ function StoreInfo({ storeId }) {
       <dl className="store-facts">
         <div><dt>Address</dt><dd>{storeAddress(store)}</dd></div>
         <div><dt>Store ID</dt><dd>{store.store_id}</dd></div>
-        {store.latitude !== null && (
-          <div><dt>Coordinates</dt><dd>{Number(store.latitude)}, {Number(store.longitude)}</dd></div>
+        {storeCoordinates(store) && (
+          <div><dt>Coordinates</dt><dd>{storeCoordinates(store)}</dd></div>
         )}
       </dl>
       {prices.length === 0
