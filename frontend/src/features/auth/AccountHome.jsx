@@ -16,10 +16,14 @@ export default function AccountHome() {
       {admin && <p>Administrator</p>}
       <ul className="home-actions">
         {admin ? (
-          <li><Link to="/admin/reports"><strong>View administrator reports</strong><span>Review store coverage and current prices.</span></Link></li>
+          <>
+            <li><Link to="/admin/stores"><strong>Manage stores</strong><span>Add branches and correct store details.</span></Link></li>
+            <li><Link to="/admin/reports"><strong>View administrator reports</strong><span>Review store coverage and current prices.</span></Link></li>
+          </>
         ) : (
           <>
             <li><Link to="/products"><strong>Browse and compare products</strong><span>Find the latest prices at individual stores.</span></Link></li>
+            <li><Link to="/stores"><strong>Look up stores</strong><span>Find stores by retailer or location.</span></Link></li>
             <li><Link to="/lists"><strong>Manage shopping lists</strong><span>Compare the total cost of an entire list.</span></Link></li>
           </>
         )}

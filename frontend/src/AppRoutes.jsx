@@ -6,6 +6,9 @@ import ShoppingLists from "./features/lists/ShoppingLists.jsx";
 import ShoppingListDetail from "./features/lists/ShoppingListDetail.jsx";
 import ListComparison from "./features/lists/ListComparison.jsx";
 import AdminReports from "./features/admin/AdminReports.jsx";
+import ManageStores from "./features/admin/ManageStores.jsx";
+import StoreLookup from "./features/stores/StoreLookup.jsx";
+import StoreDetail from "./features/stores/StoreDetail.jsx";
 import AccountHome from "./features/auth/AccountHome.jsx";
 import AuthPage from "./features/auth/AuthPage.jsx";
 import RequireRole from "./features/auth/RequireRole.jsx";
@@ -41,6 +44,8 @@ export default function AppRoutes() {
         <Route path="/" element={<Navigate to="/products" replace />} />
         <Route path="/products" element={<ProductCatalog />} />
         <Route path="/products/:productId" element={<ProductPriceComparison />} />
+        <Route path="/stores" element={<StoreLookup />} />
+        <Route path="/stores/:storeId" element={<StoreDetail />} />
         <Route path="/register" element={<AuthPage key="register" mode="register" />} />
         <Route path="/login" element={<AuthPage key="login" mode="login" />} />
         <Route element={<RequireRole role="customer" />}>
@@ -52,6 +57,7 @@ export default function AppRoutes() {
         <Route element={<RequireRole role="admin" />}>
           <Route path="/admin" element={<AccountHome />} />
           <Route path="/admin/reports" element={<AdminReports />} />
+          <Route path="/admin/stores" element={<ManageStores />} />
         </Route>
         <Route path="*" element={<PageNotFound />} />
       </Routes>

@@ -33,7 +33,9 @@ function App() {
         <nav aria-label="Main" className="app-nav">
           {user && <NavLink to={homePath(user.role)} end>Home</NavLink>}
           <NavLink to="/products">Products</NavLink>
+          <NavLink to="/stores" end>Stores</NavLink>
           {user?.role === "customer" && <NavLink to="/lists">Shopping lists</NavLink>}
+          {user?.role === "admin" && <NavLink to="/admin/stores">Manage stores</NavLink>}
           {user?.role === "admin" && <NavLink to="/admin/reports">Reports</NavLink>}
           {user ? (
             <>

@@ -55,3 +55,40 @@ export function parseDate(value) {
     ? value
     : null;
 }
+
+// Like parseRequiredText, but a missing or blank value becomes null.
+// Returns undefined when the value is present but invalid.
+export function parseOptionalText(value, maxLength) {
+  if (value === undefined || value === null || (typeof value === "string" && value.trim() === "")) {
+    return null;
+  }
+
+  return parseRequiredText(value, maxLength) ?? undefined;
+}
+
+// A two-letter US state or territory code, returned in upper case.
+export function parseStateCode(value) {
+  return typeof value === "string" && /^[A-Za-z]{2}$/.test(value.trim())
+    ? value.trim().toUpperCase()
+    : null;
+}
+
+// A five-digit ZIP code, optionally followed by the four-digit extension.
+export function parseZipCode(value) {
+  return typeof value === "string" && /^\d{5}(-\d{4})?$/.test(value.trim())
+    ? value.trim()
+    : null;
+}
+
+// Matches DECIMAL(9,6) within [-limit, limit]. Returned as a string so the
+// exact decimal reaches PostgreSQL.
+export function parseCoordinate(value, limit) {
+  const text = typeof value === "number" ? String(value) : value;
+
+  if (typeof text !== "string" || !/^-?\d{1,3}(\.\d{1,6})?$/.test(text.trim())) {
+    return null;
+  }
+
+  const trimmed = text.trim();
+  return Math.abs(Number(trimmed)) <= limit ? trimmed : null;
+}
