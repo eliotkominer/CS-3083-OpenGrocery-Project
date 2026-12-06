@@ -18,11 +18,94 @@ No session, or a user that no longer exists, returns `401`. A user with the wron
 
 **Ownership.** Shopping-list queries always include `user_id = <signed-in customer>`. A list that belongs to someone else is answered exactly like a list that does not exist (`404`), so its existence is not revealed.
 
-**Input checks.** IDs must be positive whole numbers. Quantities must be positive with at most two decimal places (matching `DECIMAL(10,2)`). List names are trimmed, must be 1–100 characters, and may not contain NUL characters, which PostgreSQL text cannot store. Invalid input returns `400` with a message.
+**Input checks.** IDs must be positive whole numbers. Store fields are checked as described in UC14. Quantities must be positive with at most two decimal places (matching `DECIMAL(10,2)`). List names are trimmed, must be 1–100 characters, and may not contain NUL characters, which PostgreSQL text cannot store. Invalid input returns `400` with a message.
 
 **Consistent reads.** When a page needs more than one query (list detail and list comparison), the queries run on one connection inside a `READ ONLY` transaction at `REPEATABLE READ` isolation (`backend/src/db/snapshot.js`). They all see the same snapshot, so a list changed at the same moment cannot make the item count disagree with the totals.
 
 **Schema changes used.** Migration `04` supplies automatic IDs, timestamp defaults, and list-item deletion by cascade. Migration `05` provides the session table. Migration `07` enforces the API's canonical email format and stores session expiry as an absolute instant. [04](../database/04_part3_schema_changes.sql) · [05](../database/05_authentication_schema.sql) · [07](../database/07_authentication_hardening.sql)
+
+---
+
+## UC04 · Public store lookup
+
+- **Entry point:** `/stores` page → `GET /api/retailers` and `GET /api/stores?search&retailer_id&city&state`; one store at `/stores/:storeId` → `GET /api/stores/:storeId`
+- **Access:** public, no sign-in needed
+- **Based on:** Q01 (retailers and their stores), Q13 (stores per retailer), and Q18 (stores in Albany, NY), with the city and state bound instead of fixed
+
+The retailer filter lists each retailer with its branch count (Q13):
+
+```sql
+SELECT retailer.retailer_id, retailer.name, COUNT(store.store_id)::int AS store_count
+FROM Retailer AS retailer
+LEFT JOIN Store AS store ON store.retailer_id = retailer.retailer_id
+GROUP BY retailer.retailer_id, retailer.name
+ORDER BY retailer.name, retailer.retailer_id;
+```
+
+The lookup applies only the filters that were given. An empty search and `NULL` filters match every store.
+
+```sql
+SELECT store.store_id, store.retailer_id, retailer.name AS retailer_name,
+  store.branch_name, store.street, store.city, store.state, store.zip_code,
+  store.latitude::text AS latitude, store.longitude::text AS longitude,
+  (SELECT COUNT(DISTINCT price.product_id)::int
+   FROM PriceRecord AS price
+   WHERE price.store_id = store.store_id) AS priced_products
+FROM Store AS store
+JOIN Retailer AS retailer ON retailer.retailer_id = store.retailer_id
+WHERE ($1::text = ''                         -- $1 = search text ('' for none)
+    OR strpos(lower(retailer.name), lower($1)) > 0
+    OR strpos(lower(coalesce(store.branch_name, '')), lower($1)) > 0
+    OR strpos(lower(store.street), lower($1)) > 0
+    OR strpos(lower(store.city), lower($1)) > 0
+    OR strpos(store.zip_code, $1) > 0)
+  AND ($2::text IS NULL OR lower(store.city) = lower($2))   -- $2 = city
+  AND ($3::text IS NULL OR store.state = $3)                -- $3 = state, upper case
+  AND ($4::int IS NULL OR store.retailer_id = $4)           -- $4 = retailer
+ORDER BY retailer.name, store.store_id;
+```
+
+`strpos` treats the search text literally, so `%` and `_` are ordinary characters rather than `LIKE` wildcards. The store page ranks each product's observations at that store, as Q04 does for every store, and keeps the latest. The left join still returns the store when nothing has been priced there; the page then says so.
+
+```sql
+WITH ranked AS (
+  SELECT price_record_id, product_id, price, observed_at,
+    ROW_NUMBER() OVER (
+      PARTITION BY product_id
+      ORDER BY observed_at DESC, price_record_id DESC
+    ) AS observation_rank
+  FROM PriceRecord
+  WHERE store_id = $1                        -- $1 = store
+)
+SELECT row_to_json(store_row) AS store,
+  product.product_id, product.name, product.brand, product.variant,
+  product.package_size::text AS package_size, product.unit, product.category,
+  ranked.price::text AS price, to_json(ranked.observed_at) AS observed_at
+FROM (
+  SELECT store.store_id, store.retailer_id, retailer.name AS retailer_name,
+    store.branch_name, store.street, store.city, store.state, store.zip_code,
+    store.latitude::text AS latitude, store.longitude::text AS longitude
+  FROM Store AS store
+  JOIN Retailer AS retailer ON retailer.retailer_id = store.retailer_id
+  WHERE store.store_id = $1
+) AS store_row
+LEFT JOIN ranked ON ranked.observation_rank = 1
+LEFT JOIN Product AS product ON product.product_id = ranked.product_id
+ORDER BY product.category, product.name, product.product_id;
+```
+
+No row means the store does not exist (`404`).
+
+| Case | Result |
+| --- | --- |
+| No filters | Four stores: ALDI 103, Target 102, Walmart 101 and 104 (Q01 order) |
+| City `albany`, state `ny` | Stores 101, 102, and 103, matching Q18 |
+| Retailer Walmart | Stores 101 and 104; the filter shows "Walmart (2 stores)", matching Q13 |
+| Search `BROOK` | Store 104 only |
+| No match | "No stores match these filters." |
+| State `New York`, retailer `abc`, or a repeated filter | `400` with a message |
+| `/stores/101` | Walmart, 123 Example Street; 11 products with their latest prices, including bananas at $0.55 rather than the older $0.59 |
+| `/stores/999` or `/stores/abc` | `404` "Store not found" or `400` "Invalid store ID" |
 
 ---
 
@@ -315,6 +398,62 @@ Every store is paired with every list item, then matched to that store's latest 
 | List 402 (Jordan) | Walmart 101 $8.03, Walmart 104 $8.77; Target 102 and ALDI 103 listed as missing "Whole Milk (Whole)" |
 | Empty list | `item_count` 0, no stores; page says the list has no items |
 | Another customer's list | `404` |
+
+## UC14 · Administrator adds and edits stores
+
+- **Entry point:** `/admin/stores` page → `POST /api/admin/stores` and `PATCH /api/admin/stores/:storeId`. The page lists every store with `GET /api/stores` and offers retailers from `GET /api/retailers` (UC04).
+- **Access:** signed-in administrator only (`403` for customers, `401` signed out, `403` `CSRF_INVALID` without the session's token)
+- **Input:** retailer, optional branch name, street, city, two-letter state, ZIP code (`12345` or `12345-6789`), and optional latitude and longitude given together. Text is trimmed; the state is stored in upper case; a blank branch name is stored as `NULL`.
+
+Each write runs in one transaction. The lock lets ordinary reads continue but makes a second store write wait, so two requests for the same address cannot both pass the duplicate check:
+
+```sql
+BEGIN;
+LOCK TABLE Store IN SHARE ROW EXCLUSIVE MODE;
+
+SELECT 1 FROM Retailer WHERE retailer_id = $1;          -- no row → 400
+
+-- Another store of this retailer at the same address? (row → 409)
+SELECT 1 FROM Store
+WHERE retailer_id = $1
+  AND lower(btrim(street)) = lower($2)
+  AND lower(btrim(city)) = lower($3)
+  AND upper(state) = $4
+  AND zip_code = $5
+  AND ($6::int IS NULL OR store_id <> $6);              -- $6 = store being edited, or NULL
+```
+
+Adding a store lets the identity column from migration `04` choose the next ID:
+
+```sql
+INSERT INTO Store (retailer_id, branch_name, street, city, state, zip_code, latitude, longitude)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING store_id;
+```
+
+Editing first confirms the store exists (no row → `404`), then replaces every editable field:
+
+```sql
+SELECT 1 FROM Store WHERE store_id = $1;
+
+UPDATE Store
+SET retailer_id = $1, branch_name = $2, street = $3, city = $4,
+  state = $5, zip_code = $6, latitude = $7, longitude = $8
+WHERE store_id = $9;
+```
+
+Both then read the saved row with its retailer name, as in UC04, and `COMMIT`. Any error rolls the transaction back. Stores are never deleted, because price records refer to them. The page adds or replaces the saved store in its full store list, so the administrator sees every store after each change.
+
+| Case | Result |
+| --- | --- |
+| Add ALDI "Queens Review Branch", 1 Review Way, Queens, `ny`, 11101, with coordinates | `201`; store 105 with state `NY`; "Added store 105: …" and "All stores (5)" |
+| Same retailer and address in different case | `409` "This retailer already has a store at that address" |
+| Edit: rename the branch and clear both coordinates | `200`; "Saved store 105: …"; the public lookup finds it under the new name |
+| Edit to the address of another branch of that retailer | `409` |
+| State `New York`, ZIP `1001`, only a latitude, blank street | `400` with a message for each |
+| Retailer 99 | `400` "Choose an existing retailer" |
+| Unknown store `/999`, or `/abc` | `404` "Store not found", or `400` "Invalid store ID" |
+| Customer, signed out, or no CSRF token | `403`, `401`, `403` `CSRF_INVALID`; nothing changes |
 
 ## UC15 · Administrator views reports and statistics
 
