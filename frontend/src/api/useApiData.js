@@ -1,16 +1,17 @@
 import { useEffect, useState } from "react";
-import { apiRequest } from "./client.js";
+import { useAuth } from "../features/auth/useAuth.js";
 
 // Loads JSON from a GET route. Give the calling component a `key` tied to
 // the path when it should reset to "loading" on navigation. `setData` lets a
 // page apply the result of a successful change without reloading.
 export default function useApiData(path) {
+  const { request } = useAuth();
   const [state, setState] = useState({ status: "loading", data: null, error: null });
 
   useEffect(() => {
     const controller = new AbortController();
 
-    apiRequest(path, { signal: controller.signal })
+    request(path, { signal: controller.signal })
       .then((data) => {
         if (!controller.signal.aborted) {
           setState({ status: "ready", data, error: null });
@@ -23,7 +24,7 @@ export default function useApiData(path) {
       });
 
     return () => controller.abort();
-  }, [path]);
+  }, [path, request]);
 
   function setData(update) {
     setState((current) => ({

@@ -1,46 +1,50 @@
-# OpenGrocery: Shared Contract Proposal
+# OpenGrocery shared technical contract
 
 Session, authentication, passwords, demo accounts, schema changes, and error conventions
 
-*December 1, 2026*
+*Initial agreement December 1, 2026. Authentication decisions revised December 4, 2026.*
+
+The browser supports customer sign-up, password login, session restoration, role-specific home pages, and logout. Alex, Jordan, and Morgan use provisioned passwords.
 
 ## 1. Session Contents
 
-- Use the standard `express-session` package. The cookie is `httpOnly` with `sameSite: "lax"`, and the secret lives in `SESSION_SECRET` in `backend/.env`.
-- The session stores `userId` (a number) and `role` (`"customer"` or `"admin"`).
-- On login, start a fresh session. On logout, destroy it.
-- Shared login checks go in `backend/src/middleware/auth.js`:
-  - `requireLogin`
-  - `requireRole("customer" | "admin")`
-
-  Each request looks the user up in the database again, as the spec requires, and makes it available to the route as `req.user`.
+- Use `express-session` with the PostgreSQL-backed `connect-pg-simple` store and the existing database pool. `SESSION_SECRET` lives in `backend/.env`.
+- The `opengrocery.sid` cookie is always `HttpOnly` and `SameSite=Lax`. Express sets `Secure` when it detects HTTPS. For TLS termination, configure `TRUST_PROXY` with the trusted proxy address or subnet and set the forwarded protocol at the proxy.
+- An authenticated session expires 30 days after successful registration or login. Disabling rolling cookies and store touches keeps both deadlines fixed. PostgreSQL stores the deadline as `timestamptz`. Active sessions survive a backend restart with the same session secret. Anonymous sessions issued for CSRF expire after ten minutes.
+- The session JSON stores one random `csrfToken`, with `userId` (a number) and `role` (`"customer"` or `"admin"`) added on authentication. Registration and login discard the previous session and rotate its identifier and token. Logout destroys the active session and its token.
+- `requireLogin` and `requireRole` in `backend/src/middleware/auth.js` reload the user from the database on protected requests and expose it as `req.user`.
 
 ## 2. Login and Sign-Up API Responses
 
+- `GET /api/auth/csrf`
+  - `200` — `{ csrfToken, authenticated }`. Creates a short-lived anonymous session when needed. On an active authenticated session it returns the current token without extending expiry.
 - `POST /api/auth/register` — `{name, email, password}`
-  - `201` — `{ user }`. The role is always `"customer"`. A duplicate email returns `409`.
+  - `201` — `{ user, csrfToken }` and a fresh persisted session. If account creation committed but automatic sign-in failed, `201` returns `{ signInRequired: true }` and the account remains available for password login. Registration always creates a `"customer"` account. Supplying a `role` field returns `400`.
+  - Trim and lowercase email consistently for registration, login, and demo provisioning. PostgreSQL enforces uniqueness for that email identity. A duplicate returns `409`.
 - `POST /api/auth/login` — `{email, password}`
-  - `200` — `{ user }`. A failed login returns `401` with the same message whether the email or the password was wrong: `"Invalid email or password"`.
+  - `200` — `{ user, csrfToken }` and a fresh persisted session. Missing or malformed fields return `400`. Invalid credentials return `401` with the message `"Invalid email or password"`.
 - `POST /api/auth/logout`
-  - `204`.
+  - `204` and an expired cookie after the store confirms deletion. Repeating logout without an active session returns `401`. A store failure returns `500` so the client can retry.
 - `GET /api/auth/me`
-  - `200` — `{ user }`, or `401` if nobody is logged in.
+  - `200` — `{ user, csrfToken }` with the current user fields from PostgreSQL. The endpoint restores a missing token for a legacy authenticated session without extending its deadline. Anonymous, expired, and deleted-account sessions return `401`.
 
-`user = { user_id, name, email, role }`. The password hash is never sent.
+`user = { user_id, name, email, role }`. Auth routes set `Cache-Control: no-store`. Tokens stay in the response body and the `X-CSRF-Token` request header. Keep them out of logs, URLs, and persistent browser storage.
+
+After loading the session, Express checks every API method except `GET`, `HEAD`, and `OPTIONS` before parsing the body or dispatching the handler. Login and registration require the token from the current session, including anonymous sessions. All other writes require an authenticated session and its token. The check rejects missing, malformed, duplicate, mismatched, and stale tokens with `403` and `code: "CSRF_INVALID"`. It compares well-formed tokens in constant time. A write other than login or registration without an active authenticated session returns `401`. Role and ownership checks still run in the appropriate handlers. Browser requests stay same-origin through the Vite proxy or deployment reverse proxy. The API grants no cross-origin browser access.
 
 ## 3. Password Hashing
 
-`bcryptjs` (installs without needing a compiler), cost 12, minimum password length 8. The report notes this replaces the handout's MD5.
+Use `bcryptjs` at cost 12. New passwords require at least 15 Unicode code points and at most 72 UTF-8 bytes. The local blocklist is compared case-insensitively after trimming. Hash and compare the original password with whitespace intact. Login runs one cost-12 comparison against a process-local fallback for missing accounts or unusable hashes. The duplicate-registration `409` separately indicates that the email is already in use.
 
 ## 4. Demo Accounts
 
-`database/05_demo_accounts.sql` gives real bcrypt hashes to:
+The [provisioning script](../backend/scripts/provisionDemoAccounts.js) validates and hashes private inputs, then runs [migration `06`](../database/06_demo_accounts.sql) in a transaction. It updates the existing seeded accounts only while they have placeholders.
 
 - Alex (301), customer
 - Jordan (302), customer
 - Morgan (304), admin
 
-Their shared demo password goes in the README. Two customers are needed to test that one can't open the other's lists.
+The account IDs preserve list ownership and historical price attribution. The two customer accounts support cross-owner access checks. Store and share credentials through the team's private password manager. [Provisioning steps](../README.md#provision-demonstration-accounts)
 
 ## 5. Automatic IDs
 
@@ -54,11 +58,11 @@ Change all six ID columns to `GENERATED BY DEFAULT AS IDENTITY`, then move each 
 
 - `ShoppingListItem.list_id` gets `ON DELETE CASCADE`, so deleting a list removes its items.
 - Products, stores, and price records are never deleted (edit only), so those keep their current protection.
-- Optionally, also restrict role to `'customer'` or `'admin'`.
+- Migration `04` restricts roles to `'customer'` and `'admin'`.
 
 ## 8. Error and Success Responses
 
-Errors are always `{ "error": "message" }`.
+Errors include `{ "error": "message" }`. A CSRF rejection also includes `"code": "CSRF_INVALID"`.
 
 ### Status Codes
 
@@ -66,7 +70,7 @@ Errors are always `{ "error": "message" }`.
 | --- | --- |
 | `400` | Bad input, including malformed JSON |
 | `401` | Not logged in, or wrong email or password |
-| `403` | Wrong role |
+| `403` | Wrong role or rejected CSRF token. The CSRF error includes a code. |
 | `404` | Not found. Also used for someone else's list, so the app doesn't reveal that it exists. |
 | `409` | Duplicate |
 | `500` | Unexpected error |
@@ -83,21 +87,33 @@ The browser shows the server's `"error"` text. Success messages are written in t
 
 ## 9. Applying and Documenting Schema Changes
 
-- Leave the submitted 01-03 SQL files untouched.
-- Put every schema change in `database/04_part3_schema_changes.sql`.
-- A fresh setup runs 01, 02, 04, 05. An existing local database only needs 04 and 05.
-- The final `pg_dump` backup includes everything.
+- Preserve historical scripts `01` through `06`. Migrations apply once.
+- [Migration `05`](../database/05_authentication_schema.sql) creates the PostgreSQL session table, indexes expiry for pruning, and adds the initial lowercase email check.
+- [Migration `07`](../database/07_authentication_hardening.sql) enforces the API's lowercase ASCII email format at the database, retaining the unique constraint. It converts session deadlines to absolute instants using the existing offset-bearing cookie deadline. Expired sessions and rows without a valid absolute deadline are removed. Existing account IDs and domain relationships are preserved.
+- A fresh setup runs `01`, `02`, `04`, and `05`, provisions the demo accounts with `06`, then applies `07`. Back up existing databases and apply pending migrations in order.
+- The final `pg_dump` backup contains the required schema and demonstration data.
 
-## How We Avoid Blocking Each Other
+## 10. Browser authentication
 
-Put items 1 and 5-9, the shared JSON parsing setup, and the error handler into one small **shared foundation** PR:
+`AuthProvider` owns the public user, initialization status, and single in-flight authentication action. At startup it calls `GET /api/auth/me` through the same-origin API client. A `401` confirms that the browser is signed out. A transport or server failure leaves authentication unavailable and offers a retry. Protected pages wait for that check.
 
-- `database/04_part3_schema_changes.sql`
-- `database/05_demo_accounts.sql`
-- `backend/src/middleware/auth.js`
-- The server setup
+The API client keeps the token in memory. It bootstraps a signed-out browser with `GET /api/auth/csrf` before the first login or registration request. Forms submit the original password whitespace and the browser manages the HttpOnly cookie. A successful login resumes an allowlisted page for the returned role or opens that role's home. Registration opens the customer home on successful sign-in, or opens login with an account-created message if sign-in is required. Confirmed logout returns to Products. The provider checks `/api/auth/me` after an uncertain sign-in or sign-out request.
 
-Both of us review and merge it first. Then:
+The protected API wrapper bypasses the browser cache and discards responses from an earlier account or role. A protected `401` ends the active local session and shows an expiry notice. `CSRF_INVALID` triggers a session check to refresh user and token state. The failed request is never replayed automatically. Ordinary authorization `403` responses preserve sign-in. The protected route tree remounts when the account or role changes, and list notices passed through history are scoped to their owner. Tabs sharing the same origin receive a session-change signal, clear obsolete tokens, and check the server again. The signal carries no user or session information.
 
-- Alp builds the login routes on top.
-- Eliot builds the shopping lists, list comparison, and reports.
+| Browser route | Access |
+| --- | --- |
+| `/`, `/products`, `/products/:productId` | Public |
+| `/login`, `/register` | Public entry points. Signed-in users continue to an authorized page. |
+| `/customer`, `/lists`, `/lists/:listId`, `/lists/:listId/compare` | Customer |
+| `/admin`, `/admin/reports` | Administrator |
+
+Frontend route gates guide navigation. Express and PostgreSQL enforce authentication, roles, and list ownership on the actual API requests.
+
+## Authentication implementation order
+
+1. Applied the authentication schema and verified the existing data.
+2. Connected the persistent session store and verified that customer registration starts a session compatible with the existing list routes.
+3. Completed login, logout, and current-user retrieval. Verified password sign-in for both roles, then removed development sign-in. The former endpoint returns `404` even with the old flag set.
+4. Connected the browser forms, account homes, role-specific navigation, and protected routes. Verified the complete workflows against the running application.
+5. Added synchronizer tokens, preserved committed registrations after failed automatic sign-in, and applied migration `07`. See the [hardening evaluation](evaluation.md#authentication-hardening-results).

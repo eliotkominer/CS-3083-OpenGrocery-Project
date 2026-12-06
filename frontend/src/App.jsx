@@ -1,46 +1,60 @@
-import { useState, useEffect } from "react";
-import { NavLink } from "react-router";
+import { useState } from "react";
+import { NavLink, useNavigate } from "react-router";
 import AppRoutes from "./AppRoutes.jsx";
+import Notice from "./components/Notice.jsx";
+import { homePath } from "./features/auth/authRules.js";
+import { useAuth } from "./features/auth/useAuth.js";
 import "./App.css";
 
 function App() {
-  const [dbStatus, setDbStatus] = useState(null);
-  const [error, setError] = useState(null);
+  const { status, user, logout, pending } = useAuth();
+  const [logoutError, setLogoutError] = useState(null);
+  const navigate = useNavigate();
 
-  useEffect(() => {
-    async function fetchDatabaseStatus() {
-      try {
-        const response = await fetch("/api/health/db");
-
-        if (!response.ok) {
-          throw new Error("Database health check failed");
-        }
-
-        const data = await response.json();
-        setDbStatus(data.status);
-      } catch (error) {
-        setError(error.message);
+  async function signOut() {
+    setLogoutError(null);
+    try {
+      if (await logout()) {
+        navigate("/products", { replace: true });
       }
+    } catch (error) {
+      setLogoutError({ userId: user.user_id, kind: "error", text: error.message });
     }
-    fetchDatabaseStatus();
-  }, []);
+  }
+
+  const showLogoutError = logoutError &&
+    (logoutError.userId === user?.user_id || status === "unavailable");
 
   return (
-    <main>
-      <h1>OpenGrocery</h1>
-      <nav aria-label="Main" className="app-nav">
-        <NavLink to="/products">Products</NavLink>
-        <NavLink to="/lists">Shopping lists</NavLink>
-      </nav>
-      <p>
-        {error !== null
-          ? error
-          : dbStatus === null
-            ? "Checking database..."
-            : `Database status: ${dbStatus}`}
-      </p>
-      <AppRoutes />
-    </main>
+    <>
+      <a className="skip-link" href="#main-content">Skip to content</a>
+      <header>
+        <h1>OpenGrocery</h1>
+        <nav aria-label="Main" className="app-nav">
+          {user && <NavLink to={homePath(user.role)} end>Home</NavLink>}
+          <NavLink to="/products">Products</NavLink>
+          {user?.role === "customer" && <NavLink to="/lists">Shopping lists</NavLink>}
+          {user?.role === "admin" && <NavLink to="/admin/reports">Reports</NavLink>}
+          {user ? (
+            <>
+              <span className="nav-identity">{user.name}</span>
+              <button className="account-button" type="button" onClick={signOut} disabled={Boolean(pending)}>
+                {pending === "logout" ? "Logging out…" : "Log out"}
+              </button>
+            </>
+          ) : status === "ready" ? (
+            <>
+              <NavLink to="/login">Log in</NavLink>
+              <NavLink to="/register">Register</NavLink>
+            </>
+          ) : status === "unavailable" && <NavLink to="/login">Account</NavLink>}
+        </nav>
+      </header>
+      <main id="main-content" tabIndex={-1}>
+        <div className="app-notice"><Notice notice={showLogoutError ? logoutError : null} /></div>
+        <AppRoutes />
+      </main>
+    </>
   );
 }
 

@@ -1,6 +1,7 @@
 # OpenGrocery Part 3 — implementation agreement
 
-**Team:** Alp and Eliot. **Status:** scope and split agreed on December 1, 2026. The shared authentication and database decisions below still need to be confirmed before parallel work starts.  
+Alp and Eliot agreed on scope and ownership on December 1, 2026. The revised authentication decisions were recorded on December 4.
+
 **Checkpoint:** November 24, 2026, 11:59 pm ET (submitted). **Final:** December 8, 2026, 11:59 pm ET, unless the instructor announces changes.
 
 ## Shared structure
@@ -85,7 +86,9 @@ Routes marked "done" are implemented. Eliot's routes require a customer or admin
 | GET /api/products | Browse and search catalog | Alp | Done |
 | GET /api/products/:productId/prices | Current observed prices by store | Alp | Done |
 | GET /api/stores | Store lookup | Alp | Planned |
-| POST /api/auth/register, /login, /logout; GET /api/auth/me | Customer registration and sessions | Alp | Planned |
+| POST /api/auth/register | Customer registration and automatic sign-in with password login fallback | Alp | Done |
+| POST /api/auth/login and /api/auth/logout | Password sign-in and sign-out | Alp | Done |
+| GET /api/auth/me and /api/auth/csrf | Current user and session-bound token bootstrap | Alp | Done |
 | POST /api/admin/prices | Add a dated price observation | Alp | Planned |
 | POST, PATCH /api/admin/products, /api/admin/stores | Add and edit products and stores | Alp | Planned |
 | GET /api/admin/reports?from&to | Statistics for the reports page | Eliot | Done |
@@ -97,7 +100,9 @@ Routes marked "done" are implemented. Eliot's routes require a customer or admin
 
 ## Shared decisions
 
-Agreed on December 1, 2026 and recorded in the [shared technical contract](shared-technical-contract.md): session contents, login and sign-up responses, password hashing, demo accounts, automatic IDs, timestamp defaults, list deletion, error and success responses, and how schema changes are applied. The schema changes are in [`database/04_part3_schema_changes.sql`](../database/04_part3_schema_changes.sql).
+The [shared technical contract](shared-technical-contract.md) records the December 1 agreement and the December 4 authentication decisions. [Migration `04`](../database/04_part3_schema_changes.sql) provides the initial Part 3 schema changes. Authentication Phase 1 applied [migration `05`](../database/05_authentication_schema.sql) and added persistent sessions and customer registration. Phase 2 completed the remaining auth API, provisioned demo accounts with [migration `06`](../database/06_demo_accounts.sql), and removed development sign-in. Phase 3 completed the browser forms, session restoration, role-specific homes and navigation, and route guards. The [evaluation](evaluation.md) records the browser and API checks.
+
+Authentication hardening requires a session-bound CSRF token before any API write. This also applies to the planned administrator mutation routes alongside their role checks. Registration preserves committed accounts when automatic sign-in fails. Migration `07` enforces the API's canonical email format and fixes absolute session expiry. [Migration 07](../database/07_authentication_hardening.sql) · [Hardening results](evaluation.md#authentication-hardening-results)
 
 ## Database rules
 

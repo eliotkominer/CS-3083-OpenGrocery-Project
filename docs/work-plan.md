@@ -18,4 +18,6 @@ The team has two members, Alp and Eliot. This plan records the split agreed on D
 | December 6–8 | Both | SQL documentation for each person's own features; integration testing; demo rehearsal on each person's computer. |
 | After the core scope, if time allows | To be decided | Stretch goals: price history and trend charts, location filtering and advanced search, adding to lists from the catalog, multi-store basket optimization, automated tests and query performance analysis. |
 
+The December 4 checkout includes database migrations `05` and `06`, the complete authentication API, working demo accounts for both roles, and the browser authentication flows. The [evaluation](evaluation.md) records the executed checks.
+
 Record actual completion dates, pull requests, and review evidence as work finishes. The contribution summary for the final hand-in is based on these records.
