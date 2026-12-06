@@ -3,6 +3,7 @@ import { test } from "node:test";
 import "dotenv/config";
 import pg from "pg";
 import { signIn, startBackend } from "./backend-fixture.js";
+import { assertIsolatedDatabase } from "./isolation.js";
 
 // Store lookup (UC04) and store management (UC14) against the seed.
 // Run through test/run-isolated-auth.sh, which applies migration 08 to a
@@ -21,14 +22,21 @@ const NEW_STORE = {
 
 test("Store lookup and management", async (t) => {
   const pool = new pg.Pool();
-  const backend = await startBackend();
   const created = new Set();
+  let backend;
 
+  // Cleanup deletes only stores this test created, and only after the
+  // database was confirmed to be the disposable one.
   t.after(async () => {
-    await backend.stop();
-    await pool.query("DELETE FROM Store WHERE store_id = ANY($1::int[])", [[...created]]);
+    await backend?.stop();
+    if (created.size > 0) {
+      await pool.query("DELETE FROM Store WHERE store_id = ANY($1::int[])", [[...created]]);
+    }
     await pool.end();
   });
+
+  await assertIsolatedDatabase(pool);
+  backend = await startBackend();
 
   const morgan = await signIn(backend.base, "admin@example.invalid", process.env.DEMO_MORGAN_PASSWORD);
   const alex = await signIn(backend.base, "alex@example.invalid", process.env.DEMO_ALEX_PASSWORD);
