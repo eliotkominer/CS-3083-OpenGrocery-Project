@@ -1,0 +1,116 @@
+.admin-management {
+  box-sizing: border-box;
+  width: min(100% - 2rem, 58rem);
+  margin: 1.5rem auto 2rem;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.admin-management h3 {
+  margin: 0 0 0.65rem;
+  color: var(--text-h);
+  font-weight: 600;
+}
+
+.admin-panel {
+  padding: clamp(0.75rem, 3vw, 1.25rem);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.admin-section {
+  margin-block-start: 1.5rem;
+}
+
+.admin-form {
+  margin-block-start: 0.75rem;
+}
+
+.admin-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  column-gap: 1rem;
+  row-gap: 0.8rem;
+  min-inline-size: 0;
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+.admin-field {
+  display: grid;
+  align-content: start;
+  gap: 0.3rem;
+  min-inline-size: 0;
+}
+
+.admin-field label {
+  color: var(--text-h);
+  font-weight: 600;
+}
+
+.admin-field :is(input, select) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--text);
+  border-radius: 4px;
+  color: var(--text-h);
+  background: var(--bg);
+  font: inherit;
+}
+
+.admin-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.admin-table-scroll {
+  overflow-x: auto;
+}
+
+.admin-table-scroll table {
+  inline-size: 100%;
+  min-inline-size: 25rem;
+  border-collapse: collapse;
+}
+
+.observations table {
+  min-inline-size: 36rem;
+}
+
+.admin-table-scroll :is(th, td) {
+  padding: 0.5rem;
+  border-block-end: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.admin-table-scroll th {
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.admin-table-scroll small {
+  display: block;
+  color: var(--text);
+  font-weight: normal;
+}
+
+.admin-table-scroll a {
+  color: var(--text-h);
+  text-underline-offset: 0.2em;
+}
+
+.admin-price {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-management :focus-visible {
+  outline: 2px solid var(--text-h);
+  outline-offset: 2px;
+}

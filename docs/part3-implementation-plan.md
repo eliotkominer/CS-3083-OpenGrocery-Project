@@ -1,6 +1,6 @@
 # OpenGrocery Part 3 — implementation agreement
 
-Alp and Eliot agreed on scope and ownership on December 1, 2026. The revised authentication decisions were recorded on December 4.
+Alp and Eliot agreed on scope and ownership on December 1, 2026. The revised authentication decisions were recorded on December 4. The December 6 update records completed administrator price and product management and the proposed store workstream.
 
 **Checkpoint:** November 24, 2026, 11:59 pm ET (submitted). **Final:** December 8, 2026, 11:59 pm ET, unless the instructor announces changes.
 
@@ -13,7 +13,7 @@ project-opengrocery/
     src/features/products/   Alp: catalog and prices
     src/features/lists/      Eliot: shopping lists and list comparison
     src/features/auth/       Alp: registration, login, logout, home pages
-    src/features/admin/      Alp: price entry, product/store management; Eliot: reports
+    src/features/admin/      Price entry and inspection, product management, reports
     src/api/            requests to Express
   backend/              Node.js + Express
     src/routes/         HTTP routes by feature
@@ -41,9 +41,8 @@ Everything in this section is required for the final submission. Product browsin
 
 - Customer registration, login, logout, and sessions
 - Customer and administrator home pages and navigation
-- Administrator price entry
-- Store lookup and the required administrator views of price data
-- Administrator product and store management: adding and editing records
+- Administrator price entry and inspection (UC11 and UC12, implemented)
+- Administrator product creation and editing (UC13, implemented)
 
 **Eliot**
 
@@ -52,6 +51,7 @@ Everything in this section is required for the final submission. Product browsin
 - Adding, removing, and updating list items
 - Comparing the total price of a shopping list across stores
 - Administrator reports and statistics page (table or bar chart)
+- Proposed remaining workstream: public store lookup (UC04) and administrator store creation and editing (UC14)
 
 **Both**
 
@@ -85,12 +85,15 @@ Routes marked "done" are implemented. Eliot's routes require a customer or admin
 | --- | --- | --- | --- |
 | GET /api/products | Browse and search catalog | Alp | Done |
 | GET /api/products/:productId/prices | Current observed prices by store | Alp | Done |
-| GET /api/stores | Store lookup | Alp | Planned |
+| GET /api/stores | Public store lookup | Eliot (proposed) | Planned |
 | POST /api/auth/register | Customer registration and automatic sign-in with password login fallback | Alp | Done |
 | POST /api/auth/login and /api/auth/logout | Password sign-in and sign-out | Alp | Done |
 | GET /api/auth/me and /api/auth/csrf | Current user and session-bound token bootstrap | Alp | Done |
-| POST /api/admin/prices | Add a dated price observation | Alp | Planned |
-| POST, PATCH /api/admin/products, /api/admin/stores | Add and edit products and stores | Alp | Planned |
+| GET /api/admin/prices | Attributed and unattributed observations and products with no prices | Alp | Done |
+| GET /api/admin/prices/store-options | Branch choices for the administrator price form | Alp | Done |
+| POST /api/admin/prices | Add a dated price observation | Alp | Done |
+| POST /api/admin/products; PATCH /api/admin/products/:productId | Add products and correct metadata | Alp | Done |
+| POST /api/admin/stores; PATCH /api/admin/stores/:storeId | Add and edit stores | Eliot (proposed) | Planned |
 | GET /api/admin/reports?from&to | Statistics for the reports page | Eliot | Done |
 | GET /api/lists | The signed-in customer's lists | Eliot | Done |
 | GET /api/lists/:listId | Items and quantities of an owned list | Eliot | Done |
@@ -102,7 +105,9 @@ Routes marked "done" are implemented. Eliot's routes require a customer or admin
 
 The [shared technical contract](shared-technical-contract.md) records the December 1 agreement and the December 4 authentication decisions. [Migration `04`](../database/04_part3_schema_changes.sql) provides the initial Part 3 schema changes. Authentication Phase 1 applied [migration `05`](../database/05_authentication_schema.sql) and added persistent sessions and customer registration. Phase 2 completed the remaining auth API, provisioned demo accounts with [migration `06`](../database/06_demo_accounts.sql), and removed development sign-in. Phase 3 completed the browser forms, session restoration, role-specific homes and navigation, and route guards. The [evaluation](evaluation.md) records the browser and API checks.
 
-Authentication hardening requires a session-bound CSRF token before any API write. This also applies to the planned administrator mutation routes alongside their role checks. Registration preserves committed accounts when automatic sign-in fails. Migration `07` enforces the API's canonical email format and fixes absolute session expiry. [Migration 07](../database/07_authentication_hardening.sql) · [Hardening results](evaluation.md#authentication-hardening-results)
+Authentication hardening requires a session-bound CSRF token before any API write. Administrator mutations also check the current database role. Registration preserves committed accounts when automatic sign-in fails. Migration `07` enforces the API's canonical email format and fixes absolute session expiry. [Migration 07](../database/07_authentication_hardening.sql) · [Hardening results](evaluation.md#authentication-hardening-results)
+
+The price form gets products from the public catalog and branches from its administrator-only selector. For UC04 integration, align the public store response with the selector fields or map them in the price form. Keep branch IDs stable when UC14 edits metadata. See the [administrator API contract](shared-technical-contract.md#11-administrator-price-and-product-management).
 
 ## Database rules
 
@@ -116,10 +121,11 @@ Preserve the seven submitted tables: `retailer`, `store`, `product`, `"User"`, `
 - Eliot: lists scoped to the signed-in customer, built against the agreed session contents.
 - Both: agreed schema changes applied and documented.
 
-### By December 5 — all core features
+### December 5 target — remaining core features
 
-- Alp: price entry, store lookup, administrator views, product and store management.
+- Alp: price entry and inspection, and product management. Implemented by December 6.
 - Eliot: list and item create/update/delete, list price comparison, reports and statistics page.
+- Public store lookup and administrator store management remain open, with Eliot proposed as owner.
 - Both: error and success messages throughout; cross-review and merge each pull request.
 
 ### December 6–8 — testing, documentation, and demo preparation

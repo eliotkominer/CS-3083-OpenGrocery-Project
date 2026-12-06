@@ -125,7 +125,7 @@ Browser verification covered Chromium and representative desktop and mobile widt
 
 ## Authentication hardening results
 
-The hardening run used Node.js 26.3.0, PostgreSQL 16.15, and Chromium 159.0.8154.6 through Playwright 1.66.0-alpha-2026-11-18. [Reproduction steps](../README.md#verify-authentication)
+The hardening run used Node.js 26.3.0, PostgreSQL 16.15, and Chromium 159.0.8154.6 through Playwright 1.66.0-alpha-2026-11-18. [Reproduction steps](../README.md#verify-authentication-and-administrator-management)
 
 | Check | Executed | Result |
 | --- | --- | --- |
@@ -143,3 +143,46 @@ The deterministic registration race held the first attempted session write while
 The same race fixture counted **two writes** for one successful sign-in. The first acknowledges persistence before the handler can return success. Express writes the regenerated session again during response finalization. We retained the explicit acknowledgement as a nonblocking tradeoff.
 
 Browser verification used local Chromium. Firefox, Safari, and screen reader behavior remain unverified. The HTTPS checks exercised the API behind a local trusted proxy. The pre-07 archive's catalog was validated. The final submission backup and independent restore remain part of hand-in preparation. Git and teammate review remain manual.
+
+## Administrator price and product management results
+
+The December 6, 2026 run used Node.js 26.3.0, PostgreSQL 16.15, and Chromium 159.0.8154.6. The harness used a disposable PostgreSQL cluster, disposable domain records, and the isolated demo accounts. It discarded the cluster at exit. [Reproduction commands](../README.md#verify-authentication-and-administrator-management)
+
+| Check | Executed command or suite | Result |
+| --- | --- | --- |
+| Fresh setup and historical SQL | `PLAYWRIGHT_MODULE=… ADMIN_SCREENSHOT_DIR=… bash backend/test/run-isolated-auth.sh --browser` from the repository root. The runner uses `psql -X -w -v ON_ERROR_STOP=1` on scripts `01`, `02`, `04`, `05`, then the provisioning and migration-test scripts for `06` and `07`, then `03`. | Fresh setup through migration `07` and all **18** original queries passed. |
+| Migration regression | `node --test test/auth-schema.test.js` in the harness | **4** checks passed, **5** Node entries including the parent group. |
+| Authentication, API, and fault regression | `node --env-file=.env.demo --test --test-concurrency=1 test/auth.test.js test/auth-faults.test.js` in the harness | **16** checks passed, **18** Node entries including parent groups. Covers registration, login, logout, session expiry and restart, CSRF, role and ownership checks, public catalog, shopping lists, reports, TLS, and persistence failure recovery. |
+| Authentication Chromium regression | `frontend/test/auth-browser.mjs` in the harness | **17** scenarios passed, including authenticated list and item changes, whole-list comparison, and administrator reports. |
+| Administrator Chromium integration | `frontend/test/admin-management-browser.mjs` in the harness | **9** scenarios passed. Morgan used both pages and reports. Alex and Jordan were denied access. Price and product changes appeared in the public views. The failure notice appeared in the price form and on Home after a visit to the public catalog. Viewports at 1280, 390, and 320 CSS px fit, and the inspection table scrolled by keyboard at 390 px. |
+| Administrator API and database checks | `node --env-file=.env.demo --test test/admin-management.test.js` in the harness | **14** checks passed, **15** Node entries including the parent group. |
+| Frontend policy, lint, and production build | `node --test --test-isolation=none frontend/test/auth-rules.test.js` from the root. `npm run lint` and `npm run build` from `frontend/`. | **2** policy checks passed. Lint and the production build passed. |
+
+| Use case | Representative observed outcome |
+| --- | --- |
+| UC11 · price entry | The API accepted zero and generated an ID, used the database timestamp default when omitted, and preserved supplied microseconds. A spoofed submitter field left Morgan as the submitter. Unknown references gave `404`. Invalid bodies, dates, IDs, and decimal values gave `400`, including raw numeric literals that would round to an apparently valid value during ordinary JSON parsing. A newer observation won, an older one left the latest price in place, and the greater record ID won a timestamp tie. Prior observations matched their original values. |
+| UC12 · price inspection | The API retained historical Alex and Jordan attribution, put NULL submitters in a separate array, and returned no private account fields. Whole Milk's missing branches left it out of the products-without-prices result. A new product left that result after its first observation. The API returned empty arrays when each group had no matches. Chromium displayed Morgan's newly inserted observation and an existing customer observation. |
+| UC13 · products | Generated IDs, nullable optional metadata, full catalog refresh, and public reads passed. The application rejected invalid sizes, malformed requests, and invalid or overlength text. A 100-character Unicode variant was accepted. Apostrophes and markup characters were stored as literal text. A partial edit retained product ID, shopping-list references, and price history. Chromium showed both save messages and a real validation error. |
+| Authorization | Signed-out requests returned `401`. Both existing customer accounts received `403` across protected reads and writes. Missing, incorrect, or wrong-session CSRF tokens returned `403` on every new mutation. The browser hid administrator navigation from customers. |
+
+The first run exposed a request-interception race in the new browser test. A one-use interception fixed the test, and the final run passed with zero failures and zero skips. Four local screenshots show price entry, attributed observations, product management, and mobile price entry using disposable data. Browser verification covers Chromium. Firefox, Safari, screen readers, teammate review, and the final backup and restore are pending. The increment uses the existing database schema and dependency set.
+
+## Administrator save navigation regression
+
+The December 6 follow-up exercised delayed requests against the running application and a disposable PostgreSQL database. Screenshots were disabled for this run.
+
+| Executed command | Observed result |
+| --- | --- |
+| `PLAYWRIGHT_MODULE=… bash backend/test/run-isolated-auth.sh --browser` | **65** named checks and scenarios passed. The administrator browser suite passed **14** scenarios, including **5** new delayed-response cases. The run also passed 17 authentication browser scenarios, 14 administrator API checks, 16 authentication API/TLS/fault checks, 4 migration checks, and Q01–Q18. |
+| `node --test --test-isolation=none frontend/test/auth-rules.test.js` | **2** checks passed. |
+| `npm run lint` and `npm run build -- --outDir <temporary directory> --emptyOutDir` from `frontend/` | Both passed. |
+
+| Scenario | Observed result |
+| --- | --- |
+| Pending price POST, then Home and back | The reopened submit button remained disabled. The `201` refreshed inspection with one matching observation. The success notice remained visible on Home and on return. |
+| Pending product POST, then the public catalog and back | The reopened form blocked submission. The `201` refreshed the product list with one matching product and showed the success notice. |
+| Pending product PATCH, then Home and back | The reopened form and catalog edit controls remained disabled. The `200` refreshed the corrected row and preserved the product URL. |
+| Price `400` received on Home | Home and the price form displayed the API validation message. The form was available again after the request settled. |
+| Logout and another administrator signs in before the first save response arrives | The new account's form remained available. The old success message stayed absent on Home and in the product form. The already committed product was visible as catalog data. |
+
+The save state is held in memory for in-app navigation in the same tab. A full page reload resets browser feedback. Form drafts remain page-local.

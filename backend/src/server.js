@@ -5,6 +5,8 @@ import session from "express-session";
 import pool from "./db/pool.js";
 import productsRouter from "./routes/products.js";
 import listsRouter from "./routes/lists.js";
+import adminPricesRouter from "./routes/adminPrices.js";
+import adminProductsRouter from "./routes/adminProducts.js";
 import adminReportsRouter from "./routes/adminReports.js";
 import authRouter from "./routes/auth.js";
 import { SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS } from "./middleware/auth.js";
@@ -13,6 +15,15 @@ import { requireCsrf } from "./middleware/csrf.js";
 const app = express();
 const port = Number(process.env.PORT) || 3001;
 const PgSessionStore = connectPgSimple(session);
+const adminJson = express.json({
+  reviver(key, value, context) {
+    // Validate the original digits before a rounded JavaScript number can conceal invalid precision.
+    if (typeof value === "number" && ["price", "package_size", "product_id", "store_id"].includes(key)) {
+      return context?.source ?? null;
+    }
+    return value;
+  },
+});
 
 if (!process.env.SESSION_SECRET) {
   console.error("SESSION_SECRET is not set. Add it to backend/.env (see .env.example).");
@@ -39,6 +50,8 @@ app.use(
   }),
 );
 app.use("/api", requireCsrf);
+app.use("/api/admin/prices", adminJson, adminPricesRouter);
+app.use("/api/admin/products", adminJson, adminProductsRouter);
 app.use(express.json());
 
 app.get("/api/health", (req, res) => {

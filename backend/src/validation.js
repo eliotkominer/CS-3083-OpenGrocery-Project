@@ -15,17 +15,19 @@ export function parseId(value) {
   return id >= 1 && id <= MAX_INTEGER_ID ? id : null;
 }
 
-// Matches DECIMAL(10,2) with a positive value. Returned as a string so the
-// exact decimal reaches PostgreSQL without floating-point rounding.
-export function parseQuantity(value) {
+// Match DECIMAL(10,2) syntax and keep the decimal as text for PostgreSQL.
+export function parseNonnegativeDecimal(value) {
   const text = typeof value === "number" ? String(value) : value;
 
-  if (typeof text !== "string" || !/^\d{1,8}(\.\d{1,2})?$/.test(text.trim())) {
-    return null;
-  }
+  if (typeof text !== "string") return null;
 
   const trimmed = text.trim();
-  return Number(trimmed) > 0 ? trimmed : null;
+  return /^\d{1,8}(\.\d{1,2})?$/.test(trimmed) ? trimmed : null;
+}
+
+export function parseQuantity(value) {
+  const decimal = parseNonnegativeDecimal(value);
+  return Number(decimal) > 0 ? decimal : null;
 }
 
 // PostgreSQL text cannot store NUL characters, so they are rejected here

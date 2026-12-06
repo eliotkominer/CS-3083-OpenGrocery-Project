@@ -6,7 +6,7 @@ OpenGrocery is a two-person grocery price comparison project for NYU Tandon's **
 
 The team submitted the ER design in Part 1 and the relational design, PostgreSQL scripts, and sample queries in Part 2. Part 3, the web application, is in progress and due December 8, 2026. The prices and stores in the seed are fictional.
 
-Working features include public product search and price comparison, customer registration and login, role-specific home pages, private shopping lists, and administrator reports. The browser restores sign-in state from the API and PostgreSQL-backed session. See the [implementation agreement](docs/part3-implementation-plan.md).
+Working features include public product search and price comparison, customer registration and login, role-specific home pages, private shopping lists, and administrator reports, price management, and product management. The browser restores sign-in state from the API and PostgreSQL-backed session. See the [implementation agreement](docs/part3-implementation-plan.md).
 
 ## Database and application
 
@@ -40,9 +40,9 @@ The seeded customer accounts are Alex (`301`) and Jordan (`302`). Morgan (`304`)
 2. In `backend/`, create the ignored file `.env.demo` with mode `0600`. In a local editor, set `DEMO_ALEX_PASSWORD`, `DEMO_JORDAN_PASSWORD`, and `DEMO_MORGAN_PASSWORD` from the team password manager. For the first setup, generate three separate random passwords that are each at least 15 characters and at most 72 UTF-8 bytes. Store the account details in the password manager and share access privately.
 3. From `backend/`, run `node --env-file=.env.demo scripts/provisionDemoAccounts.js`. The script validates and hashes the passwords, then runs [migration 06](database/06_demo_accounts.sql) with bound hashes. All three original placeholders must be eligible for the transaction to commit.
 
-### Verify authentication
+### Verify authentication and administrator management
 
-From the repository root, run `bash backend/test/run-isolated-auth.sh` with PostgreSQL 16 tools, OpenSSL, both packages installed, and the private demo file in place. The harness creates its own database and runs fresh setup, Q01–Q18, migration checks, and API tests. Set `DEMO_ENV_FILE` to an absolute path to use a different private demo file.
+From the repository root, run `bash backend/test/run-isolated-auth.sh` with Node.js 26, PostgreSQL 16 tools, OpenSSL, both packages installed, and the private demo file in place. The harness creates and discards its own PostgreSQL database. It runs fresh setup, Q01–Q18, migration checks, and the authentication and administrator API suites. Set `DEMO_ENV_FILE` to an absolute path to use a different private demo file.
 
 For the browser run, stop local servers using ports 3001 and 5178, then install Playwright into a private temporary directory. Use the isolated harness so the browser tests can safely inject database errors.
 
@@ -53,7 +53,7 @@ npm install --prefix "$test_tools" --no-save playwright
 PLAYWRIGHT_MODULE="$test_tools/node_modules/playwright" bash backend/test/run-isolated-auth.sh --browser
 ```
 
-See [evaluation](docs/evaluation.md) for checked scenarios, test counts, and environment details.
+The browser option runs both Chromium suites. Set `ADMIN_SCREENSHOT_DIR` to a local directory to capture the administrator screenshots. Run `npm run lint` and `npm run build` from `frontend/` for the separate code and build checks. See [evaluation](docs/evaluation.md) for scenarios, test counts, and environment details.
 
 ### Demonstrate authentication
 
@@ -63,5 +63,11 @@ See [evaluation](docs/evaluation.md) for checked scenarios, test counts, and env
 4. Sign in as Morgan to open the administrator home and **Reports**. Refresh to demonstrate session restoration. **Log out** returns to the public catalog.
 
 The [browser route table](docs/shared-technical-contract.md#10-browser-authentication) lists access requirements. From the repository root, run `node --test --test-isolation=none frontend/test/auth-rules.test.js` for the redirect and password-boundary checks.
+
+### Demonstrate administrator management
+
+From Morgan's home, open **Prices** to record a price for a selected package and branch. Leave the date blank to record the current database time. The same page shows attributed observations, unattributed observations, and packages with no recorded price. The product link opens the public latest-price comparison. A correction is a new observation.
+
+Open **Manage products** to add a package or use **Edit** to correct an existing package. Each save reloads the full product list. Create a new product for a materially different package so earlier prices and shopping-list items keep their original meaning. See the [administrator API contract](docs/shared-technical-contract.md#11-administrator-price-and-product-management) and [SQL report](docs/use-case-report.md#uc11--administrator-adds-a-price-observation).
 
 The team keeps course PDFs in its external course folder.

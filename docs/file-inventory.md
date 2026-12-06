@@ -16,25 +16,34 @@
 | [backend/.env.example](../backend/.env.example) | PostgreSQL and session settings, trusted HTTPS proxy configuration, and the private demo file location |
 | [backend/package.json](../backend/package.json), [package-lock.json](../backend/package-lock.json) | Backend commands and pinned dependency tree, including bcryptjs and connect-pg-simple |
 | [backend/scripts/provisionDemoAccounts.js](../backend/scripts/provisionDemoAccounts.js) | Validates demo passwords and applies migration 06 as one transaction |
-| [backend/src/server.js](../backend/src/server.js) | Express startup, route mounts, session store and cookie options, and API error responses |
+| [backend/src/server.js](../backend/src/server.js) | Express startup, route mounts, session store and cookie options, exact decimal JSON parsing for administrator writes, and API error responses |
 | [backend/src/routes/auth.js](../backend/src/routes/auth.js) | Registration, password login, current-user retrieval, logout, and token bootstrap |
+| [backend/src/routes/adminPrices.js](../backend/src/routes/adminPrices.js) | Administrator price observation insertion, branch choices, and Q10–Q12 inspection |
+| [backend/src/routes/adminProducts.js](../backend/src/routes/adminProducts.js) | Administrator product creation, validation, and partial metadata updates |
+| [backend/src/db/snapshot.js](../backend/src/db/snapshot.js) | Shared read-only transactions for list detail, list comparison, and price inspection |
 | [backend/src/middleware/auth.js](../backend/src/middleware/auth.js) | Session creation and server-side checks for authenticated users and roles |
 | [backend/src/middleware/csrf.js](../backend/src/middleware/csrf.js) | Session token generation, legacy restoration, and centralized mutation checks |
 | [backend/src/passwords.js](../backend/src/passwords.js) | Shared bcrypt cost, byte limit, and new-password validation |
-| [backend/src/validation.js](../backend/src/validation.js) | Input parsers, including shared email normalization |
+| [backend/src/validation.js](../backend/src/validation.js) | Shared ID, date, decimal, text, and email input parsers |
 | [backend/test/auth.test.js](../backend/test/auth.test.js), [csrf-fixture.js](../backend/test/csrf-fixture.js) | Database-backed authentication and CSRF regressions using provisioned demo accounts |
 | [backend/test/auth-faults.test.js](../backend/test/auth-faults.test.js) | TLS, timing, session write and delete failure checks, and the registration race regression |
-| [backend/test/auth-schema.test.js](../backend/test/auth-schema.test.js), [run-isolated-auth.sh](../backend/test/run-isolated-auth.sh) | Disposable database setup, migration verification, and API and optional browser suite entry point |
+| [backend/test/auth-schema.test.js](../backend/test/auth-schema.test.js), [run-isolated-auth.sh](../backend/test/run-isolated-auth.sh) | Disposable database setup, migration and SQL verification, and authentication and administrator suite entry point |
+| [backend/test/admin-management.test.js](../backend/test/admin-management.test.js) | Administrator API and PostgreSQL checks for permissions, prices, attribution, products, and preserved references |
 | [frontend/src/main.jsx](../frontend/src/main.jsx), [App.jsx](../frontend/src/App.jsx), [App.css](../frontend/src/App.css) | Root providers, role-aware navigation, and shared account-page styles |
-| [frontend/src/AppRoutes.jsx](../frontend/src/AppRoutes.jsx) | Public and role-specific routes, including auth entry points and home pages |
+| [frontend/src/AppRoutes.jsx](../frontend/src/AppRoutes.jsx) | Public and role-specific routes, including authentication and administrator home feedback |
 | [frontend/src/api/client.js](../frontend/src/api/client.js), [useApiData.js](../frontend/src/api/useApiData.js) | Same-origin requests, in-memory CSRF tokens, and abortable page data loading |
 | [frontend/src/features/auth/AuthProvider.jsx](../frontend/src/features/auth/AuthProvider.jsx), [useAuth.js](../frontend/src/features/auth/useAuth.js) | In-memory authentication state, session restoration, serialized mutations, and protected requests |
 | [frontend/src/features/auth/AuthPage.jsx](../frontend/src/features/auth/AuthPage.jsx) | Registration and login forms and their validation feedback |
 | [frontend/src/features/auth/RequireRole.jsx](../frontend/src/features/auth/RequireRole.jsx), [SessionStatus.jsx](../frontend/src/features/auth/SessionStatus.jsx) | Protected route gates and recoverable session feedback |
 | [frontend/src/features/auth/AccountHome.jsx](../frontend/src/features/auth/AccountHome.jsx), [authRules.js](../frontend/src/features/auth/authRules.js) | Role-specific homes, continuation allowlist, and password byte and character rules |
 | [frontend/src/features/lists/ShoppingLists.jsx](../frontend/src/features/lists/ShoppingLists.jsx), [ShoppingListDetail.jsx](../frontend/src/features/lists/ShoppingListDetail.jsx) | List and item workflows with account-scoped requests and notices |
+| [frontend/src/features/admin/AdminPrices.jsx](../frontend/src/features/admin/AdminPrices.jsx) | Price form, submission feedback, and attributed, unattributed, and unpriced tables |
+| [frontend/src/features/admin/AdminProducts.jsx](../frontend/src/features/admin/AdminProducts.jsx) | Product creation and editing, full catalog reload, and result feedback |
+| [frontend/src/features/admin/ProductTable.jsx](../frontend/src/features/admin/ProductTable.jsx), [AdminManagement.css](../frontend/src/features/admin/AdminManagement.css) | Shared administrator product table and responsive form and table styles |
+| [frontend/src/features/admin/useAdminActionNotice.js](../frontend/src/features/admin/useAdminActionNotice.js) | Account-scoped administrator save status, result notices, and list refresh triggers |
 | [frontend/test/auth-rules.test.js](../frontend/test/auth-rules.test.js) | Redirect allowlist and registration password boundary checks |
 | [frontend/test/auth-browser.mjs](../frontend/test/auth-browser.mjs) | Chromium integration scenarios using the disposable database and private demo file |
+| [frontend/test/admin-management-browser.mjs](../frontend/test/admin-management-browser.mjs) | Chromium administrator workflows, mobile and keyboard checks, and optional screenshots |
 | [project-context.md](project-context.md) | Historical design, SQL baseline, course requirements, and open decisions |
 | [use-cases.md](use-cases.md) | Agreed grocery use cases with owners, status, and Part 2 query cross-reference |
 | [work-plan.md](work-plan.md) | Agreed split, owners, reviewers, and dates through December 8 |
@@ -42,7 +51,7 @@
 | [use-case-report.md](use-case-report.md) | Each implemented use case with its checks and the exact SQL it executes |
 | [evaluation.md](evaluation.md) | Expected behavior and checks for the team to run |
 | [part3-implementation-plan.md](part3-implementation-plan.md) | Agreed Part 3 scope, ownership, API routes, shared decisions, milestones, and stretch goals |
-| [shared-technical-contract.md](shared-technical-contract.md) | Session contents and expiry, authentication API, password policy, and migration order |
+| [shared-technical-contract.md](shared-technical-contract.md) | Session and authentication behavior, migration order, and administrator API contracts |
 | [file-inventory.md](file-inventory.md) | This index and the reference-file locations |
 
 Scripts `01`–`03` are the submitted SQL. For final hand-in, inventory each actual frontend, backend, SQL, backup, and support file with its function and remove planning-only entries as appropriate.
