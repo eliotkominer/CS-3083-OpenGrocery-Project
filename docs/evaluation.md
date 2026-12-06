@@ -163,7 +163,7 @@ Browser verification used local Chromium. Firefox, Safari, and screen reader beh
 
 ## Store lookup and management results · December 6, 2026
 
-**Tester:** Eliot. **Database:** the same setup, on PostgreSQL 18. Stores created by these checks were removed afterwards, and the store ID counter was reset to 105. **Method:** `curl` against every store route, then a scripted Chromium run through `/stores`, `/stores/:storeId`, and `/admin/stores` as a signed-out visitor, Alex, and Morgan, at desktop and phone widths.
+**Tester:** Eliot. **Database:** the same setup, on PostgreSQL 18. Stores created by these checks were removed afterwards, and the store ID counter was reset to 105. **Method:** `curl` against every store route, then a scripted Chromium run through `/stores`, `/stores/:storeId`, and `/admin/stores` as a signed-out visitor, Alex, and Morgan, at desktop and phone widths. These were one-off scripts; the [re-test after review](#store-re-test-after-review--december-6-2026) replaced them with automated tests in the repository. At this point, duplicates were prevented by a table lock in the route rather than by migration `08`.
 
 | Check | Expected | Actual |
 | --- | --- | --- |
@@ -187,6 +187,27 @@ Browser verification used local Chromium. Firefox, Safari, and screen reader beh
 | Navigation | Stores link for everyone; management for administrators | "Stores" in every navigation bar; "Manage stores" for Morgan only; both homes link to the new pages |
 | Regression | Existing suites unaffected | Alp's isolated harness with `--browser`: 5 schema checks, 18 API checks, and 17 browser scenarios passed. Frontend lint, build, and 2 policy checks passed |
 
+### Store re-test after review · December 6, 2026
+
+**Tester:** Eliot. **Changes tested:** Alp's review of PR #8: migration `08` enforces one store per retailer and address in PostgreSQL; the management page reloads the full store list after each save and keeps other open edit forms; store lookup shows the server's error messages and copes with a failed retailer load; the checks are now automated.
+
+**Reproduce:** from the repository root, with the private demo file in place:
+
+```sh
+PLAYWRIGHT_MODULE="$test_tools/node_modules/playwright" bash backend/test/run-isolated-auth.sh --browser
+```
+
+`$test_tools` is set up as in the [README](../README.md#verify-authentication). The harness applies `08` to its disposable database, then runs `node --test test/stores.test.js` and `frontend/test/stores-browser.mjs` after the authentication suites. Without `--browser` it runs the API tests only.
+
+| Check | Command or method | Result |
+| --- | --- | --- |
+| Migration `08` on the development database | `psql -X -d opengrocery_dev -v ON_ERROR_STOP=1 -f database/08_store_address_uniqueness.sql` | Applied; `store_address_unique` exists and the four stores are unchanged |
+| Migration `08` with existing duplicates | A scratch database with the seed plus a second Walmart at 123 Example Street in different case and spacing | Stopped with "Resolve duplicate store addresses before applying migration 08: retailer 1: stores 101, 105"; no index and no row changed. After deleting store 105 it applied, and a direct duplicate `INSERT` failed with `23505` |
+| Store API | `backend/test/stores.test.js` in the harness | **15** checks passed (16 Node entries with the parent): Q01, Q13, and Q18 results; filters and their errors; store 101's 11 latest prices with bananas at $0.55; add, edit, clearing fields, markup stored as text; duplicate `409` for adds and edits; one `201` and four `409` for five simultaneous identical adds; every invalid field `400`; unknown store `404`; customer `403`, signed out `401`, missing token `403` `CSRF_INVALID`; direct SQL duplicate rejected by the index |
+| Store pages in Chromium | `frontend/test/stores-browser.mjs` in the harness | **10** scenarios passed: lookup filters kept in the URL; empty results; the server's message for an invalid state; a forced `500` from `/api/retailers` disables only the retailer filter; store page and bad IDs; access for visitors and customers; after adding a store the list is fetched again (5 stores), the add form clears, and an unrelated open edit form keeps its unsaved text; a duplicate shows the `409` message; saving one edit closes only that form; the public lookup shows the edited store. No page JavaScript errors |
+| Regression | The same harness run | Migration `07` test: 5 Node entries passed. Authentication and API: 18 passed. Authentication browser: 17 scenarios passed |
+| Frontend checks | `npm run lint`, `npm run build`, and `node --test test/auth-rules.test.js` in `frontend/` | Passed; 2 policy checks |
+
 ## Overall status · December 6, 2026
 
 | Planned case | Status |
@@ -206,8 +227,8 @@ Browser verification used local Chromium. Firefox, Safari, and screen reader beh
 | List ownership | Done, re-run with real logins |
 | List quantities | Done |
 | Authorized price entry | Pending: Alp is building price entry |
-| Product and store management | Stores done (above). Products pending: Alp is building product management |
+| Product and store management | Stores done, with automated tests (above). Products pending: Alp is building product management |
 | Reports and statistics | Done |
-| Schema changes | Done: new lists, stores, and price records receive IDs after the seed's |
+| Schema changes | Done: new lists, stores, and price records receive IDs after the seed's; migration `08` rejects duplicate store addresses and refuses to run over existing duplicates |
 | Messages | Done for lists, reports, authentication, and stores; to be confirmed for Alp's remaining pages |
 | Input and display | Done for list names, product search, and store fields |

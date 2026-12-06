@@ -90,7 +90,8 @@ The browser shows the server's `"error"` text. Success messages are written in t
 - Preserve historical scripts `01` through `06`. Migrations apply once.
 - [Migration `05`](../database/05_authentication_schema.sql) creates the PostgreSQL session table, indexes expiry for pruning, and adds the initial lowercase email check.
 - [Migration `07`](../database/07_authentication_hardening.sql) enforces the API's lowercase ASCII email format at the database, retaining the unique constraint. It converts session deadlines to absolute instants using the existing offset-bearing cookie deadline. Expired sessions and rows without a valid absolute deadline are removed. Existing account IDs and domain relationships are preserved.
-- A fresh setup runs `01`, `02`, `04`, and `05`, provisions the demo accounts with `06`, then applies `07`. Back up existing databases and apply pending migrations in order.
+- [Migration `08`](../database/08_store_address_uniqueness.sql) adds the unique index `store_address_unique` on a store's retailer, street, city, state, and ZIP code, ignoring case and surrounding spaces. It changes no rows; if duplicates already exist, it stops and names them.
+- A fresh setup runs `01`, `02`, `04`, and `05`, provisions the demo accounts with `06`, then applies `07` and `08`. Back up existing databases and apply pending migrations in order.
 - The final `pg_dump` backup contains the required schema and demonstration data.
 
 ## 10. Browser authentication
@@ -129,7 +130,7 @@ Frontend route gates guide navigation. Express and PostgreSQL enforce authentica
 - `PATCH /api/admin/stores/:storeId` (administrator) — the same body, with every field sent. Omitted optional fields are cleared.
   - `200` — `{ store }`, or `404` for an unknown store.
 
-Both writes trim text and require a retailer, street (1–100 characters), city (1–100), a two-letter state (stored in upper case), and a ZIP code of five digits, optionally followed by `-1234`. A blank branch name is stored as `null`. Latitude (−90 to 90) and longitude (−180 to 180) take up to six decimal places and are given together or not at all. Invalid input or a retailer that does not exist returns `400`. Another store of the same retailer at the same street, city, state, and ZIP code (ignoring case) returns `409`. Each write holds a lock that blocks other store writes for its transaction, so two simultaneous requests cannot both pass the duplicate check. Stores are never deleted.
+Both writes trim text and require a retailer, street (1–100 characters), city (1–100), a two-letter state (stored in upper case), and a ZIP code of five digits, optionally followed by `-1234`. A blank branch name is stored as `null`. Latitude (−90 to 90) and longitude (−180 to 180) take up to six decimal places and are given together or not at all. Invalid input or a retailer that does not exist returns `400`. Another store of the same retailer at the same street, city, state, and ZIP code (ignoring case and surrounding spaces) returns `409`. PostgreSQL enforces this with migration `08`'s unique index, so it also holds for simultaneous requests. Stores are never deleted.
 
 ## Authentication implementation order
 

@@ -22,7 +22,7 @@ No session, or a user that no longer exists, returns `401`. A user with the wron
 
 **Consistent reads.** When a page needs more than one query (list detail and list comparison), the queries run on one connection inside a `READ ONLY` transaction at `REPEATABLE READ` isolation (`backend/src/db/snapshot.js`). They all see the same snapshot, so a list changed at the same moment cannot make the item count disagree with the totals.
 
-**Schema changes used.** Migration `04` supplies automatic IDs, timestamp defaults, and list-item deletion by cascade. Migration `05` provides the session table. Migration `07` enforces the API's canonical email format and stores session expiry as an absolute instant. [04](../database/04_part3_schema_changes.sql) · [05](../database/05_authentication_schema.sql) · [07](../database/07_authentication_hardening.sql)
+**Schema changes used.** Migration `04` supplies automatic IDs, timestamp defaults, and list-item deletion by cascade. Migration `05` provides the session table. Migration `07` enforces the API's canonical email format and stores session expiry as an absolute instant. Migration `08` allows one store per retailer and address. [04](../database/04_part3_schema_changes.sql) · [05](../database/05_authentication_schema.sql) · [07](../database/07_authentication_hardening.sql) · [08](../database/08_store_address_uniqueness.sql)
 
 ---
 
@@ -103,9 +103,12 @@ No row means the store does not exist (`404`).
 | Retailer Walmart | Stores 101 and 104; the filter shows "Walmart (2 stores)", matching Q13 |
 | Search `BROOK` | Store 104 only |
 | No match | "No stores match these filters." |
-| State `New York`, retailer `abc`, or a repeated filter | `400` with a message |
+| State `New York`, retailer `abc`, or a repeated filter | `400`; the page shows the server's message, such as "State must be a two-letter code, such as NY" |
+| Retailer list fails to load | The retailer filter is disabled with an explanation; the other filters and results still work |
 | `/stores/101` | Walmart, 123 Example Street; 11 products with their latest prices, including bananas at $0.55 rather than the older $0.59 |
 | `/stores/999` or `/stores/abc` | `404` "Store not found" or `400` "Invalid store ID" |
+
+These cases are automated in `backend/test/stores.test.js` and `frontend/test/stores-browser.mjs`.
 
 ---
 
@@ -405,55 +408,60 @@ Every store is paired with every list item, then matched to that store's latest 
 - **Access:** signed-in administrator only (`403` for customers, `401` signed out, `403` `CSRF_INVALID` without the session's token)
 - **Input:** retailer, optional branch name, street, city, two-letter state, ZIP code (`12345` or `12345-6789`), and optional latitude and longitude given together. Text is trimmed; the state is stored in upper case; a blank branch name is stored as `NULL`.
 
-Each write runs in one transaction. The lock lets ordinary reads continue but makes a second store write wait, so two requests for the same address cannot both pass the duplicate check:
+Each add or edit is one statement, so it needs no explicit transaction. The `WITH` clause writes the row and the outer `SELECT` returns it with its retailer name. Adding lets the identity column from migration `04` choose the next ID:
 
 ```sql
-BEGIN;
-LOCK TABLE Store IN SHARE ROW EXCLUSIVE MODE;
-
-SELECT 1 FROM Retailer WHERE retailer_id = $1;          -- no row → 400
-
--- Another store of this retailer at the same address? (row → 409)
-SELECT 1 FROM Store
-WHERE retailer_id = $1
-  AND lower(btrim(street)) = lower($2)
-  AND lower(btrim(city)) = lower($3)
-  AND upper(state) = $4
-  AND zip_code = $5
-  AND ($6::int IS NULL OR store_id <> $6);              -- $6 = store being edited, or NULL
+WITH saved AS (
+  INSERT INTO Store (retailer_id, branch_name, street, city, state, zip_code, latitude, longitude)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+  RETURNING *
+)
+SELECT store.store_id, store.retailer_id, retailer.name AS retailer_name,
+  store.branch_name, store.street, store.city, store.state, store.zip_code,
+  store.latitude::text AS latitude, store.longitude::text AS longitude
+FROM saved AS store
+JOIN Retailer AS retailer ON retailer.retailer_id = store.retailer_id;
 ```
 
-Adding a store lets the identity column from migration `04` choose the next ID:
+Editing replaces every editable field. No returned row means the store does not exist (`404`):
 
 ```sql
-INSERT INTO Store (retailer_id, branch_name, street, city, state, zip_code, latitude, longitude)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING store_id;
+WITH saved AS (
+  UPDATE Store
+  SET retailer_id = $1, branch_name = $2, street = $3, city = $4,
+    state = $5, zip_code = $6, latitude = $7, longitude = $8
+  WHERE store_id = $9                       -- $9 = store being edited
+  RETURNING *
+)
+SELECT …same columns as above…
+FROM saved AS store
+JOIN Retailer AS retailer ON retailer.retailer_id = store.retailer_id;
 ```
 
-Editing first confirms the store exists (no row → `404`), then replaces every editable field:
+PostgreSQL checks the remaining rules. The foreign key to `Retailer` rejects an unknown retailer (`23503` → `400` "Choose an existing retailer"). [Migration `08`](../database/08_store_address_uniqueness.sql) adds a unique index, so a second store of the same retailer at the same address is rejected (`23505` on `store_address_unique` → `409`), even when two requests arrive at once:
 
 ```sql
-SELECT 1 FROM Store WHERE store_id = $1;
-
-UPDATE Store
-SET retailer_id = $1, branch_name = $2, street = $3, city = $4,
-  state = $5, zip_code = $6, latitude = $7, longitude = $8
-WHERE store_id = $9;
+CREATE UNIQUE INDEX store_address_unique ON Store (
+  retailer_id, lower(btrim(street)), lower(btrim(city)), upper(btrim(state)), btrim(zip_code)
+);
 ```
 
-Both then read the saved row with its retailer name, as in UC04, and `COMMIT`. Any error rolls the transaction back. Stores are never deleted, because price records refer to them. The page adds or replaces the saved store in its full store list, so the administrator sees every store after each change.
+Before creating the index, the migration looks for existing duplicates with the same grouping. If it finds any, it stops, names the stores, and changes nothing. Stores are never deleted, because price records refer to them. After each save, the page fetches the full store list again (`GET /api/stores`) so the administrator sees every store. Several edit forms can be open at once; saving one closes only that form and keeps the others' unsaved changes.
 
 | Case | Result |
 | --- | --- |
-| Add ALDI "Queens Review Branch", 1 Review Way, Queens, `ny`, 11101, with coordinates | `201`; store 105 with state `NY`; "Added store 105: …" and "All stores (5)" |
-| Same retailer and address in different case | `409` "This retailer already has a store at that address" |
-| Edit: rename the branch and clear both coordinates | `200`; "Saved store 105: …"; the public lookup finds it under the new name |
+| Add Target "  Union Square  ", 40 E 14th St, New York, `ny`, 10003, with coordinates | `201`; a new ID after the seed's, branch `Union Square`, state `NY`, latitude `40.734000` |
+| Same retailer and address in different case, with extra spaces | `409` "This retailer already has a store at that address" |
+| Five identical adds at the same moment | One `201`, four `409` |
+| Edit: blank branch, ZIP `10003-1234`, coordinates cleared | `200`; branch and coordinates `null` |
 | Edit to the address of another branch of that retailer | `409` |
-| State `New York`, ZIP `1001`, only a latitude, blank street | `400` with a message for each |
+| State `New York`, ZIP `1001`, only a latitude, latitude 91, seven decimal places, blank street, NUL character, 101-character city, missing retailer | `400` with a message for each |
 | Retailer 99 | `400` "Choose an existing retailer" |
 | Unknown store `/999`, or `/abc` | `404` "Store not found", or `400` "Invalid store ID" |
 | Customer, signed out, or no CSRF token | `403`, `401`, `403` `CSRF_INVALID`; nothing changes |
+| Direct SQL insert of a duplicate address | Rejected by `store_address_unique` |
+
+The cases above are automated in `backend/test/stores.test.js` and `frontend/test/stores-browser.mjs`.
 
 ## UC15 · Administrator views reports and statistics
 

@@ -27,13 +27,13 @@ Two students built OpenGrocery: Alp (GitHub `AlpartunG`) and Eliot (GitHub `elio
 | Shared server code | First session setup, the `requireLogin` and `requireRole` checks used by every protected route, input validation, and consistent multi-query reads | PR #6 |
 | UC07–UC10 | Private shopping lists: create, rename, delete; add, update, remove items; whole-list price comparison with complete and incomplete stores | PR #6 |
 | UC15 | Administrator reports and statistics: totals, stores per retailer, products per category, current average prices, and monthly price observations for a date range, as bar charts and a table | PR #6 |
-| UC04, UC14 | Public store lookup with filters and each store's latest prices; administrator store management with duplicate-address protection | PR #8 |
+| UC04, UC14 | Public store lookup with filters and each store's latest prices; administrator store management; migration `08` for one store per retailer and address; automated store API and browser tests | PR #8 |
 | Documentation | Use-case report sections and SQL for UC04, UC07–UC10, UC14, and UC15; evaluation plan and results; work plan; this summary | PRs #6 and #8 |
 | Review | Reviewed and merged PRs #1, #2, #5, and #7; for PR #7, ran the full test suite and a fresh setup with real logins before merging | PR #7 |
 
 ## Shared
 
 - Agreed the Part 3 scope on December 1 and the redistribution on December 6.
-- Agreed schema changes before applying them: Eliot wrote migration `04` and Alp wrote `05`–`07`.
+- Agreed schema changes before applying them: Eliot wrote migrations `04` and `08` (the latter at Alp's request in the PR #8 review), and Alp wrote `05`–`07`.
 - Each person documents the SQL for their own features in the [use-case report](use-case-report.md).
 - Integration testing and demo rehearsal on both computers before December 8.
