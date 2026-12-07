@@ -7,13 +7,12 @@ import connectPgSimple from "connect-pg-simple";
 import session from "express-session";
 import pg from "pg";
 import { parseEmail } from "../src/validation.js";
+import { assertIsolatedDatabase } from "./isolation.js";
 
 test("migration 07 on a fresh PostgreSQL database", async (t) => {
-  assert.ok(process.env.PGHOST?.startsWith("/tmp/opengrocery-auth."));
   const pool = new pg.Pool();
   t.after(() => pool.end());
-  const { rows: [{ isolated }] } = await pool.query("SELECT current_user = 'opengrocery_auth_test' AS isolated");
-  assert.ok(isolated);
+  await assertIsolatedDatabase(pool);
   const active = randomUUID();
   const deadline = new Date(Date.now() + 7 * 86_400_000).toISOString();
   const migration = await readFile(new URL("../../database/07_authentication_hardening.sql", import.meta.url), "utf8");
@@ -74,6 +73,7 @@ test("migration 07 on a fresh PostgreSQL database", async (t) => {
     const id = randomUUID();
     const expires = new Date(Math.ceil((Date.now() + 60_000) / 1000) * 1000).toISOString();
     try {
+      await assertIsolatedDatabase(nyPool);
       await promisify(ny.set).call(ny, id, { cookie: { expires }, userId: 301 });
       const { rows } = await pool.query('SELECT expire FROM "session" WHERE sid = $1', [id]);
       assert.equal(rows[0].expire.toISOString(), expires);

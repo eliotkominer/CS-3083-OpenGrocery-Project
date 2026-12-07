@@ -9,6 +9,9 @@ import AdminPrices from "./features/admin/AdminPrices.jsx";
 import AdminProducts from "./features/admin/AdminProducts.jsx";
 import AdminReports from "./features/admin/AdminReports.jsx";
 import { useAdminActionState } from "./features/admin/useAdminActionNotice.js";
+import ManageStores from "./features/admin/ManageStores.jsx";
+import StoreLookup from "./features/stores/StoreLookup.jsx";
+import StoreDetail from "./features/stores/StoreDetail.jsx";
 import AccountHome from "./features/auth/AccountHome.jsx";
 import AuthPage from "./features/auth/AuthPage.jsx";
 import RequireRole from "./features/auth/RequireRole.jsx";
@@ -45,6 +48,8 @@ export default function AppRoutes() {
         <Route path="/" element={<Navigate to="/products" replace />} />
         <Route path="/products" element={<ProductCatalog />} />
         <Route path="/products/:productId" element={<ProductPriceComparison />} />
+        <Route path="/stores" element={<StoreLookup />} />
+        <Route path="/stores/:storeId" element={<StoreDetail />} />
         <Route path="/register" element={<AuthPage key="register" mode="register" />} />
         <Route path="/login" element={<AuthPage key="login" mode="login" />} />
         <Route element={<RequireRole role="customer" />}>
@@ -59,6 +64,7 @@ export default function AppRoutes() {
             <Route path="/admin/reports" element={<AdminReports />} />
             <Route path="/admin/prices" element={<AdminPrices />} />
             <Route path="/admin/products" element={<AdminProducts />} />
+            <Route path="/admin/stores" element={<ManageStores />} />
           </Route>
         </Route>
         <Route path="*" element={<PageNotFound />} />

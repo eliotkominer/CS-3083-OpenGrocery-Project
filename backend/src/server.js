@@ -8,6 +8,9 @@ import listsRouter from "./routes/lists.js";
 import adminPricesRouter from "./routes/adminPrices.js";
 import adminProductsRouter from "./routes/adminProducts.js";
 import adminReportsRouter from "./routes/adminReports.js";
+import adminStoresRouter from "./routes/adminStores.js";
+import retailersRouter from "./routes/retailers.js";
+import storesRouter from "./routes/stores.js";
 import authRouter from "./routes/auth.js";
 import { SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS } from "./middleware/auth.js";
 import { requireCsrf } from "./middleware/csrf.js";
@@ -15,10 +18,13 @@ import { requireCsrf } from "./middleware/csrf.js";
 const app = express();
 const port = Number(process.env.PORT) || 3001;
 const PgSessionStore = connectPgSimple(session);
+const exactNumberFields = new Set([
+  "price", "package_size", "product_id", "store_id", "retailer_id", "latitude", "longitude",
+]);
 const adminJson = express.json({
   reviver(key, value, context) {
     // Validate the original digits before a rounded JavaScript number can conceal invalid precision.
-    if (typeof value === "number" && ["price", "package_size", "product_id", "store_id"].includes(key)) {
+    if (typeof value === "number" && exactNumberFields.has(key)) {
       return context?.source ?? null;
     }
     return value;
@@ -52,6 +58,7 @@ app.use(
 app.use("/api", requireCsrf);
 app.use("/api/admin/prices", adminJson, adminPricesRouter);
 app.use("/api/admin/products", adminJson, adminProductsRouter);
+app.use("/api/admin/stores", adminJson, adminStoresRouter);
 app.use(express.json());
 
 app.get("/api/health", (req, res) => {
@@ -72,6 +79,8 @@ app.get("/api/health/db", async (req, res) => {
 app.use("/api/products", productsRouter);
 app.use("/api/lists", listsRouter);
 app.use("/api/admin/reports", adminReportsRouter);
+app.use("/api/retailers", retailersRouter);
+app.use("/api/stores", storesRouter);
 app.use("/api/auth", authRouter);
 
 app.use("/api", (req, res) => {

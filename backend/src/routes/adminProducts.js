@@ -1,7 +1,7 @@
 import express from "express";
 import pool from "../db/pool.js";
 import { requireRole } from "../middleware/auth.js";
-import { parseId, parseQuantity } from "../validation.js";
+import { parseId, parseOptionalText, parseQuantity, parseRequiredText } from "../validation.js";
 
 const router = express.Router();
 const PRODUCT_COLUMNS = "product_id, name, brand, variant, package_size, unit, category";
@@ -24,18 +24,14 @@ function parseProduct(body, partial = false) {
   for (const [field, { label, maxLength, optional }] of Object.entries(textFields)) {
     if (partial && !Object.hasOwn(body, field)) continue;
 
-    const input = body[field];
-    const value = typeof input === "string" ? input.trim() : input;
-    if (optional && (value == null || value === "")) {
-      product[field] = null;
-    } else if (typeof value !== "string" || !value || value.includes("\0")
-        || !value.isWellFormed() || [...value].length > maxLength) {
+    const parseText = optional ? parseOptionalText : parseRequiredText;
+    const value = parseText(body[field], maxLength);
+    if (optional ? value === undefined : value === null) {
       return { error: optional
         ? `${label} must be text with at most ${maxLength} characters`
         : `${label} is required and must be text with at most ${maxLength} characters` };
-    } else {
-      product[field] = value;
     }
+    product[field] = value;
   }
 
   if (!partial || Object.hasOwn(body, "package_size")) {

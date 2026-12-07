@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { once } from "node:events";
 import { mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { setTimeout } from "node:timers/promises";
+import { assertIsolatedDatabase, availablePort, startTestServer } from "../../backend/test/isolation.js";
 
 const backend = process.cwd();
 const frontend = resolve(backend, "../frontend");
@@ -28,13 +26,7 @@ let activeCase = "startup";
 let passed = 0;
 
 async function startServer(cwd, args, healthUrl) {
-  const child = spawn(process.execPath, args, { cwd, env: { ...env, PORT: "3001" }, stdio: "ignore" });
-  servers.push({ child, done: once(child, "close") });
-  for (let i = 0; i < 100 && child.exitCode === null; i++) {
-    if (await fetch(healthUrl).then((response) => response.ok).catch(() => false)) return;
-    await setTimeout(50);
-  }
-  assert.fail("Test server did not become ready");
+  servers.push(await startTestServer(args, { cwd, env: { ...env, PORT: "3001" }, healthUrl }));
 }
 
 async function openPage(width = 1280) {
@@ -135,17 +127,14 @@ async function duringWrite(page, url, method, submit, during, { holdResponse = f
 }
 
 try {
-  assert.ok(process.env.PGHOST?.startsWith("/tmp/opengrocery-auth."), "Run through the isolated authentication harness");
-  const { rows: [connection] } = await pool.query("SELECT current_user = 'opengrocery_auth_test' AS isolated");
-  assert.ok(connection.isolated, "Use the disposable test database");
+  await assertIsolatedDatabase(pool);
   const { rows: demo } = await pool.query('SELECT email, name FROM "User" WHERE user_id IN (301, 302, 304) ORDER BY user_id');
   const [alex, jordan, morgan] = demo.map((account, i) => ({ ...account, password: process.env[accountKeys[i]] }));
   assert.ok(demo.length === 3 && [alex, jordan, morgan].every((account) => account.password), "Disposable accounts are provisioned");
   if (screenshotDir) await mkdir(screenshotDir, { recursive: true });
 
   for (const port of [3001, 5178]) {
-    const occupied = await fetch(`http://127.0.0.1:${port}`, { signal: AbortSignal.timeout(1500) }).then(() => true, () => false);
-    assert.ok(!occupied, "Test server port is already in use");
+    await availablePort(port);
   }
   await startServer(backend, ["src/server.js"], "http://127.0.0.1:3001/api/health/db");
   await startServer(frontend, ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", "5178", "--strictPort"], origin + "/products");
@@ -476,10 +465,7 @@ try {
   console.error("FAIL", activeCase, "-", error.message.split("\n")[0]);
   process.exitCode = 1;
 } finally {
-  const shutdown = servers.map(({ child, done }) => {
-    child.kill();
-    return done;
-  });
+  const shutdown = servers.map((server) => server.stop());
   await Promise.allSettled([browser?.close(), ...shutdown]);
   await pool.end();
 }

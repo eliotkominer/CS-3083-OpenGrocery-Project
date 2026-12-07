@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { setTimeout } from "node:timers/promises";
+import { assertIsolatedDatabase, availablePort, startTestServer } from "../../backend/test/isolation.js";
 
 const backend = process.cwd();
 const frontend = resolve(backend, "../frontend");
@@ -33,30 +32,11 @@ const responseStatuses = [];
 const sessions = new Set();
 const csrfResponses = [];
 
-function startNode(args, cwd, variables) {
-  const child = spawn(process.execPath, args, { cwd, env: variables, stdio: "ignore" });
-  const done = once(child, "exit");
-  return { child, done };
-}
-
-async function stop(entry) {
-  if (entry) {
-    entry.child.kill();
-    await entry.done;
-  }
-}
-
-async function waitForHttp(url) {
-  for (let n = 0; n < 100; n++) {
-    if (await fetch(url).then((res) => res.ok).catch(() => false)) return;
-    await setTimeout(50);
-  }
-  assert.fail("Expected server readiness");
-}
-
 async function startBackend() {
-  backendServer = startNode(["src/server.js"], backend, { ...env, PORT: "3001" });
-  await waitForHttp("http://127.0.0.1:3001/api/health/db");
+  await availablePort(3001);
+  backendServer = await startTestServer(["src/server.js"], {
+    cwd: backend, env: { ...env, PORT: "3001" }, healthUrl: "http://127.0.0.1:3001/api/health/db",
+  });
 }
 
 function observe(page) {
@@ -131,20 +111,16 @@ async function check(name, fn) {
 }
 
 try {
-  assert.ok(process.env.PGHOST?.startsWith("/tmp/opengrocery-auth.") && process.env.AUTH_TEST_PROFILE,
-    "Run through the isolated authentication harness");
-  assert.ok((await pool.query("SELECT current_user = 'opengrocery_auth_test' AS isolated")).rows[0].isolated, "The database must be isolated");
+  await assertIsolatedDatabase(pool);
+  assert.equal(process.env.AUTH_TEST_PROFILE, `${process.env.PGHOST}/browser-profile`, "Use the disposable browser profile");
   const { rows: demo } = await pool.query('SELECT user_id, email, name FROM "User" WHERE user_id IN (301,302,304) ORDER BY user_id');
   const [alex, jordan, morgan] = demo.map((user, i) => ({ ...user, password: process.env[demoKeys[i]] }));
   assert.ok(demo.length === 3 && [alex, jordan, morgan].every((user) => user.password), "Demo fixture is available");
-  for (const port of [3001, 5178]) {
-    const occupied = await fetch("http://127.0.0.1:" + port, { signal: AbortSignal.timeout(1500) })
-      .then(() => true, () => false);
-    assert.ok(!occupied, "Test server port is already in use");
-  }
+  await availablePort(5178);
   await startBackend();
-  frontendServer = startNode(["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", "5178", "--strictPort"], frontend, env);
-  await waitForHttp(origin + "/products");
+  frontendServer = await startTestServer(["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", "5178", "--strictPort"], {
+    cwd: frontend, env, healthUrl: origin + "/products",
+  });
   browser = await chromium.launch({ headless: true });
   console.log("Browser Chromium", browser.version());
   const desktop = { viewport: { width: 1280, height: 850 }, colorScheme: "light" };
@@ -447,7 +423,7 @@ try {
     persistentPage = observe(profile.pages()[0]);
     await persistentPage.goto(origin + "/lists");
     await visible(heading(persistentPage, "My shopping lists"));
-    await stop(backendServer);
+    await backendServer.stop();
     await startBackend();
     await persistentPage.reload();
     await visible(persistentPage.locator('a[href="/lists/401"]'));
@@ -615,6 +591,6 @@ try {
 } finally {
   for (const pending of pendingDeletes) pending.resolve();
   await Promise.allSettled([profile?.close(), browser?.close()]);
-  await Promise.allSettled([stop(backendServer), stop(frontendServer)]);
+  await Promise.allSettled([backendServer?.stop(), frontendServer?.stop()]);
   await pool.end();
 }

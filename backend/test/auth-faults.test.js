@@ -1,30 +1,27 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { request as forward } from "node:http";
 import { createServer as httpsServer, request as tlsRequest } from "node:https";
-import { createServer as portProbe } from "node:net";
 import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 
 import { Pool } from "pg";
 import { getCsrf } from "./csrf-fixture.js";
+import { assertIsolatedDatabase, availablePort, startTestServer } from "./isolation.js";
 
-assert.ok(process.env.PGHOST?.startsWith("/tmp/opengrocery-auth."), "Run using the isolated auth test script");
 const pool = new Pool();
 const demoKeys = ["DEMO_ALEX_PASSWORD", "DEMO_JORDAN_PASSWORD", "DEMO_MORGAN_PASSWORD"];
 
 test("TLS and authentication failure paths", async (t) => {
   t.after(() => pool.end());
-  assert.ok((await pool.query("SELECT current_user = 'opengrocery_auth_test' AS isolated")).rows[0].isolated);
+  await assertIsolatedDatabase(pool);
   const { rows } = await pool.query('SELECT user_id, email FROM "User" WHERE user_id IN (301, 303) ORDER BY user_id');
   const [alex, placeholder] = rows;
   const password = process.env.DEMO_ALEX_PASSWORD;
-  const probe = portProbe().listen(0, "127.0.0.1");
-  await once(probe, "listening");
-  const origin = "http://127.0.0.1:" + probe.address().port;
+  const port = await availablePort();
+  const origin = "http://127.0.0.1:" + port;
   const cert = readFileSync(process.env.AUTH_TEST_CERT);
   const proxy = httpsServer({ cert, key: readFileSync(process.env.AUTH_TEST_KEY) }, (req, res) => {
     const upstream = forward(origin + req.url, {
@@ -38,26 +35,14 @@ test("TLS and authentication failure paths", async (t) => {
   }).listen(0, "127.0.0.1");
   await once(proxy, "listening");
   t.after(() => new Promise((resolve) => proxy.close(resolve)));
-  const env = { ...process.env, PORT: String(probe.address().port), NODE_ENV: "test",
+  const env = { ...process.env, PORT: String(port), NODE_ENV: "test",
     SESSION_SECRET: randomBytes(32).toString("hex"), TRUST_PROXY: "loopback" };
   for (const key of demoKeys) delete env[key];
-  await new Promise((resolve) => probe.close(resolve));
-  const child = spawn(process.execPath, ["src/server.js"], { env, stdio: ["ignore", "pipe", "pipe"] });
-  const ended = once(child, "close");
   let logs = "";
-  child.stdout.on("data", (data) => { logs += data; });
-  child.stderr.on("data", (data) => { logs += data; });
-  t.after(async () => {
-    child.kill();
-    await ended;
+  const server = await startTestServer(["src/server.js"], {
+    env, healthUrl: origin + "/api/health/db", output: (data) => { logs += data; },
   });
-
-  let ready = false;
-  for (let attempt = 0; attempt < 100 && !ready; attempt++) {
-    ready = await fetch(origin + "/api/health/db").then((res) => res.ok).catch(() => false);
-    if (!ready) await setTimeout(50);
-  }
-  assert.ok(ready);
+  t.after(server.stop);
 
   const sensitive = new Set(demoKeys.map((key) => process.env[key]));
   async function request(method, action, body, session) {

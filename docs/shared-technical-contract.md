@@ -2,7 +2,7 @@
 
 Session, authentication, passwords, demo accounts, schema changes, and error conventions
 
-*Initial agreement December 1, 2026. Authentication decisions revised December 4. Administrator price and product API recorded December 6.*
+*Initial agreement December 1, 2026. Authentication decisions revised December 4. Administrator management and public store APIs recorded December 6.*
 
 The browser supports customer sign-up, password login, session restoration, role-specific home pages, and logout. Alex, Jordan, and Morgan use provisioned passwords.
 
@@ -87,11 +87,12 @@ The browser shows the server's `"error"` text. Success messages are written in t
 
 ## 9. Applying and Documenting Schema Changes
 
-- Preserve historical scripts `01` through `07`. Migrations apply once.
+- Preserve historical scripts `01` through `08`. Apply each migration once.
 - [Migration `05`](../database/05_authentication_schema.sql) creates the PostgreSQL session table, indexes expiry for pruning, and adds the initial lowercase email check.
 - [Migration `07`](../database/07_authentication_hardening.sql) enforces the API's lowercase ASCII email format at the database, retaining the unique constraint. It converts session deadlines to absolute instants using the existing offset-bearing cookie deadline. Expired sessions and rows without a valid absolute deadline are removed. Existing account IDs and domain relationships are preserved.
-- A fresh setup runs `01`, `02`, `04`, and `05`, provisions the demo accounts with `06`, then applies `07`. Back up existing databases and apply pending migrations in order.
-- The final `pg_dump` backup contains the required schema and demonstration data.
+- [Migration `08`](../database/08_store_address_uniqueness.sql) adds the unique index `store_address_unique` on a store's retailer, street, city, state, and ZIP code, ignoring case and surrounding spaces. It changes no rows; if duplicates already exist, it stops and names them.
+- A fresh setup runs `01`, `02`, `04`, and `05`, provisions the demo accounts with `06`, then applies `07` and `08`. Back up existing databases and apply pending migrations in order.
+- The final `pg_dump` backup must contain the required schema and demonstration data. The [setup guide](../README.md#apply-migration-08-to-an-existing-database) gives the procedure for applying migration `08` to a database that already has `07`.
 
 ## 10. Browser authentication
 
@@ -103,10 +104,10 @@ The protected API wrapper bypasses the browser cache and discards responses from
 
 | Browser route | Access |
 | --- | --- |
-| `/`, `/products`, `/products/:productId` | Public |
+| `/`, `/products`, `/products/:productId`, `/stores`, `/stores/:storeId` | Public |
 | `/login`, `/register` | Public entry points. Signed-in users continue to an authorized page. |
 | `/customer`, `/lists`, `/lists/:listId`, `/lists/:listId/compare` | Customer |
-| `/admin`, `/admin/reports`, `/admin/prices`, `/admin/products` | Administrator |
+| `/admin`, `/admin/reports`, `/admin/prices`, `/admin/products`, `/admin/stores` | Administrator |
 
 Frontend route gates guide navigation. Express and PostgreSQL enforce authentication, roles, and list ownership on the actual API requests.
 
@@ -118,7 +119,6 @@ These routes require a signed-in administrator. The centralized CSRF check appli
 | --- | --- |
 | `POST /api/admin/prices` | Send `product_id`, `store_id`, `price`, and optionally `observed_at`. Returns `201` and the inserted row with `price_record_id`, `product_id`, `store_id`, `user_id`, `price`, and `observed_at`. PostgreSQL generates the ID. The server takes `user_id` from the authenticated user. |
 | `GET /api/admin/prices` | Returns `attributed`, `unattributed`, and `products_without_prices` arrays. Observations show product and branch details and the submitter name when available, newest first with higher record ID first at equal times. |
-| `GET /api/admin/prices/store-options` | Returns `{ stores }` for the price form. Each option includes `store_id`, `retailer_name`, nullable `branch_name`, `street`, `city`, `state`, and `zip_code`. |
 | `POST /api/admin/products` | Send `name`, optional `brand` and `variant`, `package_size`, `unit`, and `category`. Returns `201` and the product row with its generated `product_id`. |
 | `PATCH /api/admin/products/:productId` | Send any changed product fields. Omitted fields keep their values. `null` or blank text clears `brand` and `variant`. Returns `200` and the updated row with the same `product_id`. |
 
@@ -126,9 +126,32 @@ Price may be zero. Package size must be positive. Explicit `observed_at` uses `Y
 
 Product edits correct catalog data about an existing package. Create a product for a materially different package to preserve the meaning of the old price history and shopping-list references. The browser reloads `GET /api/products` after a product write and refreshes inspection after a price write.
 
-The administrator outlet keeps one pending save per section during in-app navigation. A form reopened during its save disables submission until the request settles. Each section retains its result notice, and Home shows the latest unresolved error or the most recent successful save. Account changes and logout clear this state. A response from a previous account cannot update the current account's controls or notices.
+The administrator outlet keeps one pending write per section during in-app navigation. A form reopened during its save disables submission until the request settles. Price, product, and store management retain their result notices, and Home shows the latest unresolved error or the most recent successful save. Account changes and logout clear this state. A response from a previous account cannot update the current account's controls or notices. Form drafts stay local to each page.
 
-The branch selector is temporary until the team agrees on the public `GET /api/stores` response. For a later switch, keep `store_id` as the option value and provide retailer, nullable branch name, and address for the option label. Store management can use separate `/api/admin/stores` routes. The [use-case report](use-case-report.md#uc11--administrator-adds-a-price-observation) records the exact SQL and execution cases.
+The price form uses the unfiltered public `GET /api/stores` response. Each choice uses `store_id` as its value and displays retailer, branch name when present, and address. The [use-case report](use-case-report.md#uc11--administrator-adds-a-price-observation) records the exact SQL and execution cases.
+
+## 12. Stores and retailers
+
+*Added December 6, 2026, for store lookup (UC04) and store management (UC14). Price entry selects its store from `GET /api/stores`.*
+
+`store = { store_id, retailer_id, retailer_name, branch_name, street, city, state, zip_code, latitude, longitude }`. `branch_name`, `latitude`, and `longitude` may be `null`. Coordinates are decimal strings such as `"40.734000"`.
+
+- `GET /api/retailers` (public)
+  - `200` — `{ retailers: [{ retailer_id, name, store_count }] }`, sorted by name.
+- `GET /api/stores?search&retailer_id&city&state` (public)
+  - `200` — `{ stores: [store + priced_products] }`, sorted by retailer name, then store ID. Every filter is optional. `search` matches retailer, branch, street, city, or ZIP code, ignoring case. `city` matches the whole city name, ignoring case. `state` is a two-letter code. `priced_products` counts the products with at least one recorded price at the store.
+  - `400` for a repeated filter, a filter over 100 characters, a state that is not two letters, or an invalid retailer ID.
+- `GET /api/stores/:storeId` (public)
+  - `200` — `{ store, prices: [{ product_id, name, brand, variant, package_size, unit, category, price, observed_at }] }` with the latest observation of each product at that store. `prices` is empty when nothing has been recorded there.
+  - `400` for an invalid ID and `404` for an unknown store.
+- `POST /api/admin/stores` (administrator) — `{ retailer_id, branch_name, street, city, state, zip_code, latitude, longitude }`
+  - `201` — `{ store }`.
+- `PATCH /api/admin/stores/:storeId` (administrator) — the same body, with every field sent. Omitted optional fields are cleared.
+  - `200` — `{ store }`, or `404` for an unknown store.
+
+Both writes trim text and require an existing retailer, street (1–100 characters), city (1–100), a two-letter state (stored in upper case), and a ZIP code of five digits, optionally followed by `-1234`. A blank branch name is stored as `null`. Latitude (−90 to 90) and longitude (−180 to 180) take up to six decimal places and must be supplied together. For a numeric retailer ID or coordinate, validation checks the original JSON digits before JavaScript rounding can conceal an invalid value. Invalid input or an unknown retailer returns `400`. Another store of the same retailer at the same street, city, state, and ZIP code returns `409`. PostgreSQL enforces uniqueness with migration `08`'s unique index, which ignores case and surrounding spaces and covers simultaneous writes. Stores are never deleted.
+
+Store management reloads `GET /api/stores` after a committed save and keeps unrelated open edit drafts. Only the latest read can update the list or its refresh status. If the latest read fails, the page keeps the last loaded list and shows a refresh warning separately from the save result.
 
 ## Authentication implementation order
 

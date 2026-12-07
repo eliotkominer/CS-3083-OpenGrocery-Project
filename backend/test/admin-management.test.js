@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { once } from "node:events";
-import { createServer } from "node:net";
 import { test } from "node:test";
-import { setTimeout } from "node:timers/promises";
 import pg from "pg";
 import { getCsrf } from "./csrf-fixture.js";
+import { assertIsolatedDatabase, availablePort, startTestServer } from "./isolation.js";
 
 const demoKeys = ["DEMO_MORGAN_PASSWORD", "DEMO_ALEX_PASSWORD", "DEMO_JORDAN_PASSWORD"];
 const seededProduct = 202;
@@ -16,37 +13,17 @@ const productFields = { name: "Baker's <Oats>; 100%", unit: "oz", category: "Pan
 const priceFields = { product_id: seededProduct, store_id: seededStore, price: "3.24" };
 
 test("Administrator price and product management on disposable PostgreSQL", async (t) => {
-  assert.ok(process.env.PGHOST?.startsWith("/tmp/opengrocery-auth."), "Run this suite through the isolated harness");
   const pool = new pg.Pool();
   t.after(() => pool.end());
-  const { rows: [{ isolated }] } = await pool.query("SELECT current_user = 'opengrocery_auth_test' AS isolated");
-  assert.ok(isolated, "Only the disposable PostgreSQL role may run this suite");
+  await assertIsolatedDatabase(pool);
   assert.ok(demoKeys.every((key) => Boolean(process.env[key])), "Load the private demo password environment file");
 
-  const listener = createServer().listen(0, "127.0.0.1");
-  await once(listener, "listening");
-  const { port } = listener.address();
-  await new Promise((resolve) => listener.close(resolve));
-
+  const port = await availablePort();
   const base = `http://127.0.0.1:${port}`;
   const env = { ...process.env, PORT: String(port), SESSION_SECRET: randomBytes(48).toString("hex"), NODE_ENV: "test" };
   for (const key of demoKeys) delete env[key];
-  const server = spawn(process.execPath, ["src/server.js"], { env, stdio: "ignore" });
-  const exited = once(server, "exit");
-  t.after(async () => {
-    server.kill();
-    await exited;
-  });
-  let ready = false;
-  for (let i = 0; i < 100 && server.exitCode === null; i += 1) {
-    const response = await fetch(`${base}/api/health`).catch(() => null);
-    if (response?.ok) {
-      ready = true;
-      break;
-    }
-    await setTimeout(50);
-  }
-  assert.ok(ready, "The isolated Express server did not start");
+  const server = await startTestServer(["src/server.js"], { env, healthUrl: `${base}/api/health/db` });
+  t.after(server.stop);
 
   function request(path, { method = "GET", session, body, rawBody } = {}) {
     const headers = {};
@@ -92,9 +69,7 @@ test("Administrator price and product management on disposable PostgreSQL", asyn
 
   await t.test("anonymous and customer sessions cannot read or mutate administrator data", async () => {
     for (const [session, expected] of [[undefined, 401], [alex, 403], [jordan, 403]]) {
-      for (const path of ["/admin/prices", "/admin/prices/store-options"]) {
-        await json(path, { session }, expected);
-      }
+      await json("/admin/prices", { session }, expected);
       for (const [method, path, body] of mutations) {
         await json(path, { session, method, body }, expected);
       }
@@ -110,15 +85,16 @@ test("Administrator price and product management on disposable PostgreSQL", asyn
     }
   });
 
-  await t.test("store options show retailer, branch and address for existing store IDs", async () => {
-    const { stores } = await json("/admin/prices/store-options", { session: admin });
-    assert.equal(stores.length, 4);
+  await t.test("public store options show retailer, branch and address for existing store IDs", async () => {
+    const { stores } = await json("/stores");
+    assert.ok([101, 102, 103, 104].every((id) => stores.some(({ store_id }) => store_id === id)));
     const brooklyn = stores.find(({ store_id }) => store_id === 104);
     assert.equal(brooklyn.retailer_name, "Walmart");
     assert.equal(brooklyn.branch_name, "Brooklyn Test Branch");
     assert.equal(brooklyn.street, "10 Demo Street");
     assert.equal(brooklyn.city, "Brooklyn");
     assert.equal(stores.find(({ store_id }) => store_id === seededStore).branch_name, null);
+    await json("/admin/prices/store-options", { session: admin }, 404);
   });
 
   await t.test("malformed JSON, non-object bodies and missing fields are rejected", async () => {

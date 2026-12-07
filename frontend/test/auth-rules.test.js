@@ -7,10 +7,11 @@ test("login resumes only a known route authorized for the signed-in role", () =>
   assert.equal(loginDestination("admin", "/admin/reports?from=2026-11-01"), "/admin/reports?from=2026-11-01");
   assert.equal(loginDestination("admin", "/admin/prices"), "/admin/prices");
   assert.equal(loginDestination("admin", "/admin/products"), "/admin/products");
-  assert.equal(loginDestination("admin", "/admin/stores"), "/admin");
+  assert.equal(loginDestination("admin", "/admin/stores"), "/admin/stores");
   assert.equal(loginDestination("customer", "/admin/reports"), "/customer");
   assert.equal(loginDestination("customer", "/admin/prices"), "/customer");
   assert.equal(loginDestination("customer", "/admin/products"), "/customer");
+  assert.equal(loginDestination("customer", "/admin/stores"), "/customer");
   assert.equal(loginDestination("admin", "/lists/401"), "/admin");
   for (const target of ["https://example.org", "//example.org", "/\\example.org", "/lists/../admin", "/lists/%2f%2fexample.org", {}]) {
     assert.equal(loginDestination("customer", target), "/customer");

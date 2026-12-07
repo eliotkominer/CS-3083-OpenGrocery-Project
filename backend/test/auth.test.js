@@ -1,25 +1,18 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { once } from "node:events";
-import { createServer } from "node:net";
 import { test } from "node:test";
-import { setTimeout } from "node:timers/promises";
 import "dotenv/config";
 import bcrypt from "bcryptjs";
 import pg from "pg";
 import { getCsrf } from "./csrf-fixture.js";
+import { assertIsolatedDatabase, availablePort, startTestServer } from "./isolation.js";
 
 test("Backend authentication", async (t) => {
-  const listener = createServer().listen(0, "127.0.0.1");
-  await once(listener, "listening");
-  const { port } = listener.address();
-  await new Promise((resolve) => listener.close(resolve));
-
+  const port = await availablePort();
   const pool = new pg.Pool();
   const base = `http://127.0.0.1:${port}`;
   let server;
-  let exited;
+  let started = false;
   let backendLog = "";
   const sessionIds = new Set();
   const tokens = new Set();
@@ -37,29 +30,23 @@ test("Backend authentication", async (t) => {
   for (const name of demoKeys) delete backendEnv[name];
 
   async function startBackend() {
-    server = spawn(process.execPath, ["src/server.js"], {
+    await availablePort(port);
+    server = await startTestServer(["src/server.js"], {
       env: backendEnv,
-      stdio: ["ignore", "pipe", "pipe"],
+      healthUrl: `${base}/api/health/db`,
+      output: (data) => { backendLog += data; },
     });
-    server.stdout.on("data", (data) => { backendLog += data; });
-    server.stderr.on("data", (data) => { backendLog += data; });
-    exited = once(server, "exit");
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      const response = await fetch(`${base}/api/health`).catch(() => null);
-      if (response?.ok) return;
-      await setTimeout(50);
-    }
-    assert.fail("The backend did not start");
+    started = true;
   }
 
   async function stopBackend() {
-    server?.kill();
-    await exited;
+    await server?.stop();
   }
 
   t.after(async () => {
     try {
       await stopBackend();
+      if (!started) return;
       await pool.query('DELETE FROM "session" WHERE sid = ANY($1::varchar[])', [[...sessionIds]]);
       await pool.query("DELETE FROM ShoppingList WHERE user_id = 301 AND name = ANY($1::text[])", [[listName, renamedList]]);
       await pool.query('DELETE FROM "User" WHERE email = ANY($1::text[])', [[email, deletedEmail]]);
@@ -68,6 +55,7 @@ test("Backend authentication", async (t) => {
     }
   });
 
+  await assertIsolatedDatabase(pool);
   assert.ok(demoPasswords.every(Boolean), "Load the private demo password environment file");
   const demoUsers = await pool.query(
     'SELECT user_id, name, email, role FROM "User" WHERE user_id IN (301, 302, 304) ORDER BY user_id',

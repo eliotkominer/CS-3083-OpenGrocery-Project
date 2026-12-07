@@ -15,17 +15,6 @@ function validObservationTime(value) {
   return match !== null && !match[1].startsWith("0000-") && parseDate(match[1]) !== null;
 }
 
-router.get("/store-options", async (req, res) => {
-  const { rows } = await pool.query(`
-    SELECT store.store_id, retailer.name AS retailer_name,
-      store.branch_name, store.street, store.city, store.state, store.zip_code
-    FROM Store AS store
-    JOIN Retailer AS retailer ON retailer.retailer_id = store.retailer_id
-    ORDER BY retailer.name, store.branch_name, store.store_id;
-  `);
-  res.json({ stores: rows });
-});
-
 router.get("/", async (req, res) => {
   const { observations, productsWithoutPrices } = await withReadSnapshot(async (client) => {
     const observations = await client.query(`

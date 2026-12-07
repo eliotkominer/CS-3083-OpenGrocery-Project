@@ -11,7 +11,7 @@ const PRICES_API = "/api/admin/prices";
 
 function PriceEntry({ action }) {
   const catalog = useApiData("/api/products");
-  const storeOptions = useApiData(`${PRICES_API}/store-options`);
+  const storeOptions = useApiData("/api/stores");
   const { notice, reportInvalid, save, saving } = action;
 
   async function recordPrice(event) {
