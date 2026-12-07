@@ -7,8 +7,7 @@ import {
   parseZipCode,
 } from "../validation.js";
 
-// Checks the body of a store add or edit. Every editable field is required
-// in the request; branch name and coordinates may be blank.
+// Checks a complete store add or edit. Optional fields may be omitted or blank.
 // Returns { store } with the cleaned values, or { error } with a message.
 
 const MAX_TEXT_LENGTH = 100;
@@ -16,7 +15,7 @@ const LATITUDE_LIMIT = 90;
 const LONGITUDE_LIMIT = 180;
 
 function isBlank(value) {
-  return value === undefined || value === null || value === "";
+  return value == null || (typeof value === "string" && value.trim() === "");
 }
 
 function parseCoordinates(latitude, longitude) {
@@ -33,7 +32,10 @@ function parseCoordinates(latitude, longitude) {
 }
 
 export default function parseStoreInput(body) {
-  const input = body ?? {};
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { error: "Provide store details as a JSON object" };
+  }
+  const input = body;
   const store = {
     retailerId: parseId(input.retailer_id),
     branchName: parseOptionalText(input.branch_name, MAX_TEXT_LENGTH),

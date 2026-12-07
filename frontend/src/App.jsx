@@ -35,8 +35,14 @@ function App() {
           <NavLink to="/products">Products</NavLink>
           <NavLink to="/stores" end>Stores</NavLink>
           {user?.role === "customer" && <NavLink to="/lists">Shopping lists</NavLink>}
-          {user?.role === "admin" && <NavLink to="/admin/stores">Manage stores</NavLink>}
-          {user?.role === "admin" && <NavLink to="/admin/reports">Reports</NavLink>}
+          {user?.role === "admin" && (
+            <>
+              <NavLink to="/admin/reports">Reports</NavLink>
+              <NavLink to="/admin/prices">Prices</NavLink>
+              <NavLink to="/admin/products">Manage products</NavLink>
+              <NavLink to="/admin/stores">Manage stores</NavLink>
+            </>
+          )}
           {user ? (
             <>
               <span className="nav-identity">{user.name}</span>

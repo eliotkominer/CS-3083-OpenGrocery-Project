@@ -18,13 +18,69 @@ No session, or a user that no longer exists, returns `401`. A user with the wron
 
 **Ownership.** Shopping-list queries always include `user_id = <signed-in customer>`. A list that belongs to someone else is answered exactly like a list that does not exist (`404`), so its existence is not revealed.
 
-**Input checks.** IDs must be positive whole numbers. Store fields are checked as described in UC14. Quantities must be positive with at most two decimal places (matching `DECIMAL(10,2)`). List names are trimmed, must be 1–100 characters, and may not contain NUL characters, which PostgreSQL text cannot store. Invalid input returns `400` with a message.
+**Input checks.** List and administrator mutation IDs must be positive integers in PostgreSQL's `INTEGER` range. Store fields are checked as described in UC14. Quantities must be positive with at most two decimal places (matching `DECIMAL(10,2)`). List names are trimmed, must be 1–100 characters, and may not contain NUL characters, which PostgreSQL text cannot store. Invalid input returns `400` with a message.
 
-**Consistent reads.** When a page needs more than one query (list detail and list comparison), the queries run on one connection inside a `READ ONLY` transaction at `REPEATABLE READ` isolation (`backend/src/db/snapshot.js`). They all see the same snapshot, so a list changed at the same moment cannot make the item count disagree with the totals.
+**Consistent reads.** List detail, list comparison, and price inspection run their queries on one connection inside a `READ ONLY` transaction at `REPEATABLE READ` isolation (`backend/src/db/snapshot.js`). All queries in the transaction see the same snapshot.
 
 **Schema changes used.** Migration `04` supplies automatic IDs, timestamp defaults, and list-item deletion by cascade. Migration `05` provides the session table. Migration `07` enforces the API's canonical email format and stores session expiry as an absolute instant. Migration `08` allows one store per retailer and address. [04](../database/04_part3_schema_changes.sql) · [05](../database/05_authentication_schema.sql) · [07](../database/07_authentication_hardening.sql) · [08](../database/08_store_address_uniqueness.sql)
 
 ---
+
+## UC01 · Public product catalog
+
+The **Products** page loads `GET /api/products` without a search term. The route binds an empty string to `$1`, returns every product in ID order, and includes the brand, variant, and package measurements.
+
+```sql
+SELECT product_id, name, brand, variant, package_size, unit, category
+FROM Product
+WHERE $1::text = ''
+  OR strpos(lower(name), lower($1)) > 0
+  OR strpos(lower(brand), lower($1)) > 0
+  OR strpos(lower(category), lower($1)) > 0
+ORDER BY product_id;
+```
+
+## UC02 · Public product search
+
+The same catalog query binds the trimmed `search` query parameter to `$1`. It matches names, brands, and categories case-insensitively. `strpos` treats quotes, percent signs, and underscores as data. Multiple search values or an embedded NUL return `400`. An unmatched search returns an empty product array.
+
+## UC03 · Public comparison for one product
+
+The catalog links to `/products/:productId`, which requests `GET /api/products/:productId/prices`. A malformed or out-of-range signed PostgreSQL integer returns `400`. The handler binds the requested ID to `$1`.
+
+```sql
+WITH ranked_prices AS (
+  SELECT product_id, store_id, price_record_id, price, observed_at,
+    ROW_NUMBER() OVER (
+      PARTITION BY store_id, product_id
+      ORDER BY observed_at DESC, price_record_id DESC
+    ) AS observation_rank
+  FROM PriceRecord
+  WHERE product_id = $1
+)
+SELECT json_build_object(
+    'product_id', product.product_id,
+    'name', product.name,
+    'brand', product.brand,
+    'variant', product.variant,
+    'package_size', product.package_size::text,
+    'unit', product.unit,
+    'category', product.category
+  ) AS product,
+  ranked.price_record_id, retailer.name AS retailer_name,
+  store.store_id, store.branch_name, store.street, store.city,
+  store.state, store.zip_code, store.latitude, store.longitude,
+  ranked.price, to_json(ranked.observed_at) AS observed_at
+FROM Product AS product
+LEFT JOIN ranked_prices AS ranked
+  ON ranked.product_id = product.product_id AND ranked.observation_rank = 1
+LEFT JOIN Store AS store ON store.store_id = ranked.store_id
+LEFT JOIN Retailer AS retailer ON retailer.retailer_id = store.retailer_id
+WHERE product.product_id = $1
+ORDER BY ranked.price ASC, store.store_id ASC;
+```
+
+The query selects the latest observation for each priced branch and orders the branch results by price and store ID. An existing product with no price records, such as seeded papaya, returns its metadata and an empty price array. An unknown product returns `404`.
 
 ## UC04 · Public store lookup
 
@@ -402,11 +458,114 @@ Every store is paired with every list item, then matched to that store's latest 
 | Empty list | `item_count` 0, no stores; page says the list has no items |
 | Another customer's list | `404` |
 
+## UC11 · Administrator adds a price observation
+
+A signed-in administrator opens **Prices** (`/admin/prices`) and selects a product and a branch. The form sends `product_id`, `store_id`, `price`, and optionally `observed_at` to `POST /api/admin/prices` with the session's CSRF token. Price accepts zero through `99999999.99` with at most two fractional digits. The administrator ID comes from the role-checked user loaded by the server.
+
+The form and the UC13 product list reuse the [UC01 catalog query](#uc01--public-product-catalog) with an empty search parameter.
+
+The branch selector calls the public `GET /api/stores` endpoint with no filters. It uses the store ID as the submitted value and the retailer, branch name when present, and address as the label. The request executes [UC04's store-list query](#uc04--public-store-lookup) with an empty search string and null retailer, city, and state parameters.
+
+The insert binds `$1` to the product ID, `$2` to the store ID, `$3` to the authenticated user ID, and `$4` to the validated price as decimal text. When there is an explicit observation date, `$5` is its offset-free timestamp. Otherwise the same insert uses `DEFAULT` in place of `$5` and binds four values.
+
+```sql
+INSERT INTO PriceRecord (product_id, store_id, user_id, price, observed_at)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING price_record_id, product_id, store_id, user_id, price,
+  to_json(observed_at) AS observed_at;
+```
+
+PostgreSQL generates the key and checks the product and store foreign keys as part of the insert. Its `CURRENT_TIMESTAMP` column default records the database's current local time when the field is omitted. An explicit timestamp uses `YYYY-MM-DDTHH:MM` with optional seconds and up to six fractional digits. `to_json` returns the stored wall-clock value without applying a JavaScript time-zone conversion. Each submission adds a new historical row. Public comparison still orders a store's observations by `observed_at DESC, price_record_id DESC` and uses the first row.
+
+| Executed case | Result |
+| --- | --- |
+| Morgan records a zero price with the observation time omitted | `201`, a generated record ID, `0.00`, Morgan's attribution, and a time within the database's request window |
+| Explicit time with microseconds, then an older time and a tied time | All three observations remain inspectable. The older one leaves the current public price in place. At equal times the greater record ID wins. |
+| Negative, overflow, excess precision, invalid date, malformed JSON, or invalid ID | `400`. The API rejected numeric literals whose extra digits would disappear during ordinary JSON number conversion. |
+| Product or branch ID no longer exists | `404` with the corresponding missing reference. Chromium showed a missing store error on the form and on the administrator home. |
+| Signed out, customer role, missing or wrong CSRF token | `401` for anonymous access and `403` for the role and token checks. A supplied submitter or record ID has no effect. |
+
+## UC12 · Administrator inspects price data
+
+**Prices** (`/admin/prices`) calls `GET /api/admin/prices` on entry and after each successful price submission. The route requires a signed-in administrator. Q10 and Q11 share the observation read below. It takes no parameters and returns every observation in decreasing timestamp and record ID order.
+
+```sql
+SELECT pr.price_record_id, pr.product_id, product.name AS product_name,
+  product.brand, product.variant, product.package_size, product.unit,
+  store.store_id, retailer.name AS retailer_name, store.branch_name,
+  store.street, store.city, store.state, store.zip_code,
+  pr.price, to_json(pr.observed_at) AS observed_at, u.name AS submitted_by
+FROM PriceRecord AS pr
+JOIN Product AS product ON product.product_id = pr.product_id
+JOIN Store AS store ON store.store_id = pr.store_id
+JOIN Retailer AS retailer ON retailer.retailer_id = store.retailer_id
+LEFT JOIN "User" AS u ON u.user_id = pr.user_id
+ORDER BY pr.observed_at DESC, pr.price_record_id DESC;
+```
+
+The left join retains rows with `PriceRecord.user_id IS NULL`. A matching user's `name` is required by the schema, so `submitted_by IS NULL` identifies an unattributed observation. The application puts those rows in a separate array and retains historical customer attribution in the attributed array. The only account field in the inspection response is the submitter's name.
+
+Q12 uses an anti-join through `NOT EXISTS` to find products with zero observations across all stores. It takes no parameters and runs against the same read-only snapshot as the observation read. A product with any recorded observation is excluded, even if several branches lack prices for it.
+
+```sql
+SELECT product.product_id, product.name, product.brand, product.variant,
+  product.package_size, product.unit, product.category
+FROM Product AS product
+WHERE NOT EXISTS (
+  SELECT 1 FROM PriceRecord AS pr WHERE pr.product_id = product.product_id
+)
+ORDER BY product.product_id;
+```
+
+| Executed case | Result |
+| --- | --- |
+| Seeded observations with customers and `NULL` submitters | Alex and Jordan's names appear on their historical rows. Unknown submitters appear under Unattributed observations. |
+| Product without any record receives its first price | It leaves the unpriced array immediately and the new row appears in Attributed observations. Whole Milk remains excluded from the unpriced array despite gaps at individual branches. |
+| Queries have no qualifying rows | Empty arrays for the applicable sections. |
+| Signed out or customer | `401` or `403` respectively. |
+
+## UC13 · Administrator adds and edits products
+
+A signed-in administrator opens **Manage products** (`/admin/products`). The form requires name, package size, unit, and category. Brand and variant are optional. Text is trimmed and checked against the schema lengths. Unit allows 20 characters, and the other text fields allow 100. Package size must be positive and fit `DECIMAL(10,2)`. Both mutations require the session's CSRF token.
+
+`POST /api/admin/products` binds the six form fields in the order below. The identity column supplies the key, and `RETURNING` gives the browser the stored product. Optional blank or omitted fields are saved as SQL `NULL`.
+
+```sql
+INSERT INTO Product (name, brand, variant, package_size, unit, category)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING product_id, name, brand, variant, package_size, unit, category;
+```
+
+The Edit button populates the form from the existing product. `PATCH /api/admin/products/:productId` binds `$1` to the URL's product ID and `$2` through `$7` to name, brand, variant, package size, unit, and category in that order. Omitted fields bind as `NULL`. `$8` and `$9` indicate whether brand and variant were supplied, so a caller can explicitly clear either optional field.
+
+```sql
+UPDATE Product
+SET name = COALESCE($2, name),
+  brand = CASE WHEN $8 THEN $3 ELSE brand END,
+  variant = CASE WHEN $9 THEN $4 ELSE variant END,
+  package_size = COALESCE($5, package_size),
+  unit = COALESCE($6, unit),
+  category = COALESCE($7, category)
+WHERE product_id = $1
+RETURNING product_id, name, brand, variant, package_size, unit, category;
+```
+
+The update keeps the original product ID. Prices and shopping lists still point to that package and display its corrected metadata. A materially different package needs a new product row. After either successful write, the page reloads the full catalog query described in UC01 and shows feedback. The public catalog and comparison use the same product data.
+
+| Executed case | Result |
+| --- | --- |
+| Add a valid package with brand and variant omitted | `201` with a generated ID and both optional fields `NULL`. The full list and public catalog show the product. |
+| Correct the name and add or clear optional fields | `200` with the same ID. Existing price and shopping-list references remain intact. Chromium confirmed that the updated product still opens at its original public URL. |
+| Missing or overlength field, malformed ID, invalid size, or a body that is not a JSON object | `400`. Names containing apostrophes and markup characters are handled as literal text. |
+| Unknown product ID, signed out, customer, or invalid CSRF token | `404` for the missing row, `401` signed out, and `403` for the role or token check. |
+
+The [UC11–UC13 evaluation](evaluation.md#administrator-price-and-product-management-results) records the commands, test counts, and browser coverage.
+
 ## UC14 · Administrator adds and edits stores
 
 - **Entry point:** `/admin/stores` page → `POST /api/admin/stores` and `PATCH /api/admin/stores/:storeId`. The page lists every store with `GET /api/stores` and offers retailers from `GET /api/retailers` (UC04).
 - **Access:** signed-in administrator only (`403` for customers, `401` signed out, `403` `CSRF_INVALID` without the session's token)
-- **Input:** retailer, optional branch name, street, city, two-letter state, ZIP code (`12345` or `12345-6789`), and optional latitude and longitude given together. Text is trimmed; the state is stored in upper case; a blank branch name is stored as `NULL`.
+- **Input:** retailer, optional branch name, street, city, two-letter state, ZIP code (`12345` or `12345-6789`), and optional latitude and longitude given together. Validation trims text, rejects malformed Unicode, and checks original JSON digits before numeric rounding. The state is stored in upper case and a blank branch name is stored as `NULL`.
 
 Each add or edit is one statement, so it needs no explicit transaction. The `WITH` clause writes the row and the outer `SELECT` returns it with its retailer name. Adding lets the identity column from migration `04` choose the next ID:
 
@@ -433,7 +592,9 @@ WITH saved AS (
   WHERE store_id = $9                       -- $9 = store being edited
   RETURNING *
 )
-SELECT …same columns as above…
+SELECT store.store_id, store.retailer_id, retailer.name AS retailer_name,
+  store.branch_name, store.street, store.city, store.state, store.zip_code,
+  store.latitude::text AS latitude, store.longitude::text AS longitude
 FROM saved AS store
 JOIN Retailer AS retailer ON retailer.retailer_id = store.retailer_id;
 ```
@@ -446,7 +607,7 @@ CREATE UNIQUE INDEX store_address_unique ON Store (
 );
 ```
 
-Before creating the index, the migration looks for existing duplicates with the same grouping. If it finds any, it stops, names the stores, and changes nothing. Stores are never deleted, because price records refer to them. After each save, the page fetches the full store list again (`GET /api/stores`) so the administrator sees every store. Several edit forms can be open at once; saving one closes only that form and keeps the others' unsaved changes.
+Before creating the index, the migration checks for duplicates using the same grouping. Existing duplicates make it stop with the affected store IDs and leave the data unchanged. Edits keep the store ID and its price references. Each committed save triggers a full store-list refresh. Several edit forms can be open at once. Saving closes only the edited form after success and preserves unrelated drafts. In-app navigation preserves the pending write and its outcome for the same administrator. A failed refresh leaves the last list visible and displays a warning separately from the write result.
 
 | Case | Result |
 | --- | --- |

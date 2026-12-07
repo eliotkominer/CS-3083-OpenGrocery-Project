@@ -30,7 +30,7 @@ function StoreRow({ store, editing, onEdit }) {
 // Every store, each with its own edit form opened in the row below it.
 // Several forms can be open at once; rows are keyed by store ID, so an open
 // form keeps its draft when the list is reloaded after another save.
-export default function StoreEditorTable({ stores, retailers, editingIds, onEdit, onCancel, onSave }) {
+export default function StoreEditorTable({ stores, retailers, editingIds, saving, onInvalid, onEdit, onCancel, onSave }) {
   const captionId = useId();
 
   return (
@@ -60,6 +60,8 @@ export default function StoreEditorTable({ stores, retailers, editingIds, onEdit
                         store={store}
                         retailers={retailers}
                         submitLabel="Save changes"
+                        saving={saving}
+                        onInvalid={onInvalid}
                         onSubmit={(values) => onSave(store, values)}
                         onCancel={() => onCancel(store.store_id)}
                       />

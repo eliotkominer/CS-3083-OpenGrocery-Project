@@ -1,6 +1,6 @@
 # OpenGrocery Part 3 — implementation agreement
 
-Alp and Eliot agreed on scope and ownership on December 1, 2026. The revised authentication decisions were recorded on December 4.
+Alp and Eliot agreed on scope and ownership on December 1, 2026. The revised authentication decisions were recorded on December 4. The December 6 update records the completed core workflows and the reassignment of public store lookup and administrator store management to Eliot.
 
 **Checkpoint:** November 24, 2026, 11:59 pm ET (submitted). **Final:** December 8, 2026, 11:59 pm ET, unless the instructor announces changes.
 
@@ -14,12 +14,13 @@ project-opengrocery/
     src/features/lists/      Eliot: shopping lists and list comparison
     src/features/auth/       Alp: registration, login, logout, home pages
     src/features/stores/     Eliot: public store lookup and the shared store form
-    src/features/admin/      Alp: price entry, product management; Eliot: reports, store management
+    src/features/admin/      Alp: price entry and inspection, product management; Eliot: reports and store management
     src/api/            requests to Express
   backend/              Node.js + Express
     src/routes/         HTTP routes by feature
     src/db/             PostgreSQL connection and query modules
     src/middleware/     session and authorization checks
+    src/stores/         store input validation and shared SQL
   database/             submitted Part 2 SQL plus agreed Part 3 schema changes
   docs/                 project documentation and actual demo evidence
   README.md
@@ -36,15 +37,14 @@ Use one GitHub repository. Create applications with officially documented framew
 
 ## Core scope and ownership
 
-Everything in this section is required for the final submission. Product browsing, search, and single-product comparison are already done.
+The [use-case list](use-cases.md#core-use-cases) records all 15 core features and their completion status.
 
 **Alp**
 
 - Customer registration, login, logout, and sessions
 - Customer and administrator home pages and navigation
-- Administrator price entry
-- The required administrator views of price data
-- Administrator product management: adding and editing products
+- Administrator price entry and inspection (UC11 and UC12)
+- Administrator product creation and editing (UC13)
 
 **Eliot**
 
@@ -53,7 +53,7 @@ Everything in this section is required for the final submission. Product browsin
 - Adding, removing, and updating list items
 - Comparing the total price of a shopping list across stores
 - Administrator reports and statistics page (table or bar chart)
-- Public store lookup and administrator store management: adding and editing stores (moved from Alp on December 6)
+- Public store lookup (UC04) and administrator store creation and editing (UC14), reassigned from Alp on December 6
 
 **Both**
 
@@ -81,19 +81,20 @@ Everything in this section is required for the final submission. Product browsin
 
 ## API agreement
 
-Routes marked "done" are implemented. Eliot's routes require a customer or administrator session as described in the [shared technical contract](shared-technical-contract.md). The others are proposed. Agree JSON shapes and error responses before coding. The browser never connects directly to PostgreSQL; database credentials stay with the backend.
+The [shared technical contract](shared-technical-contract.md) defines inputs, responses, and access. Store and retailer reads are public. Protected routes require the appropriate role. The browser connects to the API and database credentials stay with the backend.
 
 | Method and route | Purpose | Owner | Status |
 | --- | --- | --- | --- |
 | GET /api/products | Browse and search catalog | Alp | Done |
 | GET /api/products/:productId/prices | Current observed prices by store | Alp | Done |
-| GET /api/stores, /api/stores/:storeId, /api/retailers | Store lookup and one store's latest prices | Eliot | Done |
+| GET /api/stores, /api/stores/:storeId, /api/retailers | Public store lookup, latest prices by branch, and retailers | Eliot | Done |
 | POST /api/auth/register | Customer registration and automatic sign-in with password login fallback | Alp | Done |
 | POST /api/auth/login and /api/auth/logout | Password sign-in and sign-out | Alp | Done |
 | GET /api/auth/me and /api/auth/csrf | Current user and session-bound token bootstrap | Alp | Done |
-| POST /api/admin/prices | Add a dated price observation | Alp | Planned |
-| POST, PATCH /api/admin/products | Add and edit products | Alp | Planned |
-| POST, PATCH /api/admin/stores | Add and edit stores | Eliot | Done |
+| GET /api/admin/prices | Attributed and unattributed observations and products with no prices | Alp | Done |
+| POST /api/admin/prices | Add a dated price observation | Alp | Done |
+| POST /api/admin/products; PATCH /api/admin/products/:productId | Add products and correct metadata | Alp | Done |
+| POST /api/admin/stores; PATCH /api/admin/stores/:storeId | Add and edit stores | Eliot | Done |
 | GET /api/admin/reports?from&to | Statistics for the reports page | Eliot | Done |
 | GET /api/lists | The signed-in customer's lists | Eliot | Done |
 | GET /api/lists/:listId | Items and quantities of an owned list | Eliot | Done |
@@ -105,7 +106,9 @@ Routes marked "done" are implemented. Eliot's routes require a customer or admin
 
 The [shared technical contract](shared-technical-contract.md) records the December 1 agreement and the December 4 authentication decisions. [Migration `04`](../database/04_part3_schema_changes.sql) provides the initial Part 3 schema changes. Authentication Phase 1 applied [migration `05`](../database/05_authentication_schema.sql) and added persistent sessions and customer registration. Phase 2 completed the remaining auth API, provisioned demo accounts with [migration `06`](../database/06_demo_accounts.sql), and removed development sign-in. Phase 3 completed the browser forms, session restoration, role-specific homes and navigation, and route guards. The [evaluation](evaluation.md) records the browser and API checks.
 
-Authentication hardening requires a session-bound CSRF token before any API write. This also applies to the planned administrator mutation routes alongside their role checks. Registration preserves committed accounts when automatic sign-in fails. Migration `07` enforces the API's canonical email format and fixes absolute session expiry. [Migration 07](../database/07_authentication_hardening.sql) · [Hardening results](evaluation.md#authentication-hardening-results)
+Authentication hardening requires a session-bound CSRF token before any API write. Administrator mutations also check the current database role. Registration preserves committed accounts when automatic sign-in fails. Migration `07` enforces the API's canonical email format and fixes absolute session expiry. [Migration 07](../database/07_authentication_hardening.sql) · [Hardening results](evaluation.md#authentication-hardening-results)
+
+The price form gets products from the public catalog and branches from the public store endpoint. Administrator writes retain server-side role and CSRF checks. Branch edits keep store IDs stable so price history remains associated with the same branch. Migration `08` enforces the normalized store-address key within each retailer. See the [administrator API contract](shared-technical-contract.md#11-administrator-price-and-product-management) and [store contract](shared-technical-contract.md#12-stores-and-retailers).
 
 ## Database rules
 
@@ -119,16 +122,15 @@ Preserve the seven submitted tables: `retailer`, `store`, `product`, `"User"`, `
 - Eliot: lists scoped to the signed-in customer, built against the agreed session contents.
 - Both: agreed schema changes applied and documented.
 
-### By December 5 — all core features
+### December 5 target — remaining core features
 
-- Alp: price entry, administrator views of price data, product management.
+- Alp: price entry and inspection, and product management. Implemented by December 6.
 - Eliot: list and item create/update/delete, list price comparison, reports and statistics page.
 - Both: error and success messages throughout; cross-review and merge each pull request.
 
 ### December 6–8 — testing, documentation, and demo preparation
 
-On December 6, after authentication took longer than planned, store lookup and store management moved from Alp to Eliot so that both could finish in parallel. Alp's price entry selects its store from Eliot's `GET /api/stores`, documented in the [shared technical contract](shared-technical-contract.md#11-stores-and-retailers).
-
+On December 6, after authentication took longer than planned, store lookup and store management moved from Alp to Eliot. PR #8 implemented both workflows. The price form selects a branch through `GET /api/stores`, documented in the [shared technical contract](shared-technical-contract.md#12-stores-and-retailers).
 
 - Run the evaluation checks, including invalid inputs and direct requests that bypass the browser.
 - Finish the documentation listed above and back up the final database.

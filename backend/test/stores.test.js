@@ -46,18 +46,18 @@ test("Store lookup and management", async (t) => {
     return { status: response.status, body: await response.json() };
   }
 
-  async function write(method, path, body, session = morgan, headers = {}) {
+  async function write(method, path, body, session = morgan) {
     const response = await fetch(backend.base + path, {
       method,
       headers: {
         "Content-Type": "application/json",
-        ...(session && { cookie: session.cookie, "X-CSRF-Token": session.csrfToken }),
-        ...headers,
+        ...(session && { cookie: session.cookie }),
+        ...(session?.csrfToken && { "X-CSRF-Token": session.csrfToken }),
       },
-      body: JSON.stringify(body),
+      body: typeof body === "string" ? body : JSON.stringify(body),
     });
     const result = { status: response.status, body: await response.json().catch(() => null) };
-    if (result.body?.store) created.add(result.body.store.store_id);
+    if (method === "POST" && result.status === 201 && result.body?.store) created.add(result.body.store.store_id);
     return result;
   }
 
@@ -125,6 +125,7 @@ test("Store lookup and management", async (t) => {
       Array.from({ length: 5 }, () => write("POST", "/api/admin/stores", store)),
     );
     assert.deepEqual(results.map((result) => result.status).sort(), [201, 409, 409, 409, 409]);
+    assert.equal((await pool.query("SELECT 1 FROM Store WHERE retailer_id = $1 AND street = $2", [store.retailer_id, store.street])).rowCount, 1);
   });
 
   await t.test("edits every field, clearing the branch and coordinates", async () => {
@@ -167,6 +168,19 @@ test("Store lookup and management", async (t) => {
     }
   });
 
+  await t.test("rejects exact JSON digits that would round to valid store inputs", async () => {
+    const fields = JSON.stringify(NEW_STORE);
+    const invalid = [
+      fields.replace('"retailer_id":2', '"retailer_id":2.00000000000000001'),
+      fields.replace('"latitude":"40.734"', '"latitude":90.00000000000000001'),
+      fields.replace('"longitude":"-73.990"', '"longitude":-73.99000000000000001'),
+    ];
+    for (const body of invalid) {
+      assert.equal((await write("POST", "/api/admin/stores", body)).status, 400);
+      assert.equal((await write("PATCH", `/api/admin/stores/${storeId}`, body)).status, 400);
+    }
+  });
+
   await t.test("reports unknown stores and invalid IDs", async () => {
     assert.equal((await write("PATCH", "/api/admin/stores/999", NEW_STORE)).status, 404);
     assert.equal((await write("PATCH", "/api/admin/stores/abc", NEW_STORE)).status, 400);
@@ -175,11 +189,15 @@ test("Store lookup and management", async (t) => {
 
   await t.test("allows only administrators with a valid token to write", async () => {
     const before = await storeIds();
-    assert.equal((await write("POST", "/api/admin/stores", NEW_STORE, alex)).status, 403);
-    assert.equal((await write("POST", "/api/admin/stores", NEW_STORE, null)).status, 401);
-    const noToken = await write("POST", "/api/admin/stores", NEW_STORE, null, { cookie: morgan.cookie });
-    assert.equal(noToken.status, 403);
-    assert.equal(noToken.body.code, "CSRF_INVALID");
+    for (const [method, path] of [["POST", "/api/admin/stores"], ["PATCH", `/api/admin/stores/${storeId}`]]) {
+      assert.equal((await write(method, path, NEW_STORE, alex)).status, 403);
+      assert.equal((await write(method, path, NEW_STORE, null)).status, 401);
+      for (const token of [undefined, "invalid", alex.csrfToken]) {
+        const result = await write(method, path, NEW_STORE, { cookie: morgan.cookie, csrfToken: token });
+        assert.equal(result.status, 403);
+        assert.equal(result.body.code, "CSRF_INVALID");
+      }
+    }
     assert.deepEqual(await storeIds(), before, "Refused writes change nothing");
   });
 

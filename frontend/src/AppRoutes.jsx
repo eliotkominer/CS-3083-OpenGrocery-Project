@@ -1,11 +1,14 @@
 import { useEffect, useRef } from "react";
-import { Link, Navigate, Route, Routes, useLocation } from "react-router";
+import { Link, Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import ProductCatalog from "./features/products/ProductCatalog.jsx";
 import ProductPriceComparison from "./features/products/ProductPriceComparison.jsx";
 import ShoppingLists from "./features/lists/ShoppingLists.jsx";
 import ShoppingListDetail from "./features/lists/ShoppingListDetail.jsx";
 import ListComparison from "./features/lists/ListComparison.jsx";
+import AdminPrices from "./features/admin/AdminPrices.jsx";
+import AdminProducts from "./features/admin/AdminProducts.jsx";
 import AdminReports from "./features/admin/AdminReports.jsx";
+import { useAdminActionState } from "./features/admin/useAdminActionNotice.js";
 import ManageStores from "./features/admin/ManageStores.jsx";
 import StoreLookup from "./features/stores/StoreLookup.jsx";
 import StoreDetail from "./features/stores/StoreDetail.jsx";
@@ -28,6 +31,7 @@ function PageNotFound() {
 
 export default function AppRoutes() {
   const { pathname } = useLocation();
+  const adminActions = useAdminActionState();
   const previousPath = useRef(pathname);
   const page = useRef(null);
 
@@ -55,9 +59,13 @@ export default function AppRoutes() {
           <Route path="/lists/:listId/compare" element={<ListComparison />} />
         </Route>
         <Route element={<RequireRole role="admin" />}>
-          <Route path="/admin" element={<AccountHome />} />
-          <Route path="/admin/reports" element={<AdminReports />} />
-          <Route path="/admin/stores" element={<ManageStores />} />
+          <Route element={<Outlet context={adminActions} />}>
+            <Route path="/admin" element={<AccountHome />} />
+            <Route path="/admin/reports" element={<AdminReports />} />
+            <Route path="/admin/prices" element={<AdminPrices />} />
+            <Route path="/admin/products" element={<AdminProducts />} />
+            <Route path="/admin/stores" element={<ManageStores />} />
+          </Route>
         </Route>
         <Route path="*" element={<PageNotFound />} />
       </Routes>

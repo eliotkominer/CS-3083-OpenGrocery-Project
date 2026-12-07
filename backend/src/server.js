@@ -5,6 +5,8 @@ import session from "express-session";
 import pool from "./db/pool.js";
 import productsRouter from "./routes/products.js";
 import listsRouter from "./routes/lists.js";
+import adminPricesRouter from "./routes/adminPrices.js";
+import adminProductsRouter from "./routes/adminProducts.js";
 import adminReportsRouter from "./routes/adminReports.js";
 import adminStoresRouter from "./routes/adminStores.js";
 import retailersRouter from "./routes/retailers.js";
@@ -16,6 +18,18 @@ import { requireCsrf } from "./middleware/csrf.js";
 const app = express();
 const port = Number(process.env.PORT) || 3001;
 const PgSessionStore = connectPgSimple(session);
+const exactNumberFields = new Set([
+  "price", "package_size", "product_id", "store_id", "retailer_id", "latitude", "longitude",
+]);
+const adminJson = express.json({
+  reviver(key, value, context) {
+    // Validate the original digits before a rounded JavaScript number can conceal invalid precision.
+    if (typeof value === "number" && exactNumberFields.has(key)) {
+      return context?.source ?? null;
+    }
+    return value;
+  },
+});
 
 if (!process.env.SESSION_SECRET) {
   console.error("SESSION_SECRET is not set. Add it to backend/.env (see .env.example).");
@@ -42,6 +56,9 @@ app.use(
   }),
 );
 app.use("/api", requireCsrf);
+app.use("/api/admin/prices", adminJson, adminPricesRouter);
+app.use("/api/admin/products", adminJson, adminProductsRouter);
+app.use("/api/admin/stores", adminJson, adminStoresRouter);
 app.use(express.json());
 
 app.get("/api/health", (req, res) => {
@@ -62,7 +79,6 @@ app.get("/api/health/db", async (req, res) => {
 app.use("/api/products", productsRouter);
 app.use("/api/lists", listsRouter);
 app.use("/api/admin/reports", adminReportsRouter);
-app.use("/api/admin/stores", adminStoresRouter);
 app.use("/api/retailers", retailersRouter);
 app.use("/api/stores", storesRouter);
 app.use("/api/auth", authRouter);

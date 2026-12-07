@@ -31,27 +31,25 @@ function Field({ id, label, children }) {
 // Add or edit a store. `store` is the store being edited, or absent for a new
 // one. `onSubmit` receives the field values and resolves to true when the
 // change was saved; a new-store form then clears itself.
-export default function StoreForm({ store, retailers, submitLabel, onSubmit, onCancel }) {
+export default function StoreForm({ store, retailers, submitLabel, saving, onSubmit, onCancel, onInvalid }) {
   const formId = useId();
   const [draft, setDraft] = useState(() => toDraft(store));
-  const [saving, setSaving] = useState(false);
   const id = (name) => `${formId}-${name}`;
   const coordinatesStarted = draft.latitude !== "" || draft.longitude !== "";
 
   function bind(name) {
-    return { value: draft[name], onChange: (event) => setDraft({ ...draft, [name]: event.target.value }) };
+    return { disabled: saving, value: draft[name], onChange: (event) => setDraft({ ...draft, [name]: event.target.value }) };
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
-    setSaving(true);
-    const saved = await onSubmit({ ...draft, retailer_id: Number(draft.retailer_id) });
-    setSaving(false);
+    if (saving) return;
+    const saved = await onSubmit(draft);
     if (saved && !store) setDraft(EMPTY_STORE);
   }
 
   return (
-    <form className="store-form" onSubmit={handleSubmit}>
+    <form className="store-form" onSubmit={handleSubmit} onInvalid={onInvalid}>
       <Field id={id("retailer")} label="Retailer">
         <select id={id("retailer")} {...bind("retailer_id")} required>
           <option value="">Choose a retailer</option>
@@ -121,7 +119,7 @@ export default function StoreForm({ store, retailers, submitLabel, onSubmit, onC
       </Field>
       <p className="store-form-hint">Give both coordinates or leave both blank.</p>
       <div className="store-form-actions">
-        <button type="submit" disabled={saving}>{saving ? "Saving…" : submitLabel}</button>
+        <button type="submit" disabled={saving}>{submitLabel}</button>
         {onCancel && <button type="button" onClick={onCancel} disabled={saving}>Cancel</button>}
       </div>
     </form>

@@ -1,5 +1,4 @@
-// Input parsers shared by the routes. Each returns the cleaned value, or null
-// when the input is invalid, so routes can answer with a 400 response.
+// Input parsers shared by the routes. Required parsers return null for invalid input.
 
 const MAX_INTEGER_ID = 2_147_483_647;
 const EMAIL_PATTERN = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
@@ -15,28 +14,28 @@ export function parseId(value) {
   return id >= 1 && id <= MAX_INTEGER_ID ? id : null;
 }
 
-// Matches DECIMAL(10,2) with a positive value. Returned as a string so the
-// exact decimal reaches PostgreSQL without floating-point rounding.
-export function parseQuantity(value) {
+// Match DECIMAL(10,2) syntax and keep the decimal as text for PostgreSQL.
+export function parseNonnegativeDecimal(value) {
   const text = typeof value === "number" ? String(value) : value;
 
-  if (typeof text !== "string" || !/^\d{1,8}(\.\d{1,2})?$/.test(text.trim())) {
-    return null;
-  }
+  if (typeof text !== "string") return null;
 
   const trimmed = text.trim();
-  return Number(trimmed) > 0 ? trimmed : null;
+  return /^\d{1,8}(\.\d{1,2})?$/.test(trimmed) ? trimmed : null;
 }
 
-// PostgreSQL text cannot store NUL characters, so they are rejected here
-// rather than failing later as a database error.
+export function parseQuantity(value) {
+  const decimal = parseNonnegativeDecimal(value);
+  return Number(decimal) > 0 ? decimal : null;
+}
+
 export function parseRequiredText(value, maxLength) {
-  if (typeof value !== "string" || value.includes("\0")) {
+  if (typeof value !== "string" || value.includes("\0") || !value.isWellFormed()) {
     return null;
   }
 
   const trimmed = value.trim();
-  return trimmed.length > 0 && trimmed.length <= maxLength ? trimmed : null;
+  return trimmed.length > 0 && [...trimmed].length <= maxLength ? trimmed : null;
 }
 
 export function parseEmail(value) {
@@ -84,11 +83,6 @@ export function parseZipCode(value) {
 // exact decimal reaches PostgreSQL.
 export function parseCoordinate(value, limit) {
   const text = typeof value === "number" ? String(value) : value;
-
-  if (typeof text !== "string" || !/^-?\d{1,3}(\.\d{1,6})?$/.test(text.trim())) {
-    return null;
-  }
-
-  const trimmed = text.trim();
-  return Math.abs(Number(trimmed)) <= limit ? trimmed : null;
+  const trimmed = typeof text === "string" ? text.trim() : "";
+  return /^-?\d{1,3}(\.\d{1,6})?$/.test(trimmed) && Math.abs(Number(trimmed)) <= limit ? trimmed : null;
 }
