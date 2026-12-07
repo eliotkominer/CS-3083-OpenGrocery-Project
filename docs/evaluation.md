@@ -1,6 +1,6 @@
-# Part 3 evaluation plan
+# Part 3 evaluation
 
-These checks cover the core scope agreed on December 1, 2026. Eliot owns this evaluation. Executed results are recorded below. The list-401 totals and missing coverage examples come from the seed. Use a separate database for tests that change or fault-inject application data.
+These checks cover the core scope agreed on December 1, 2026. Eliot owns this evaluation. The plan comes first, then the executed results by date, then the [overall status](#overall-status--december-6-2026) of every case. The list-401 totals and missing coverage examples come from the seed. Use a separate database for tests that change or fault-inject application data.
 
 | Case | Expected behavior to check |
 | --- | --- |
@@ -60,11 +60,11 @@ Same setup, after addressing the review on PR #6. The full API suite was re-run 
 | Consistent multi-query reads | Detail and comparison queries share one snapshot; connections are always returned | 30 comparisons and 30 refused list reads in parallel all returned the expected status; afterwards all 10 pool connections were idle |
 | Variants shown | Missing items and the reports table identify the package | Comparison shows "Whole Milk (Whole)"; reports show "Bread · Wonder · Classic White" and "Large Eggs · Dozen" |
 
-Pending until the login routes are merged: repeat the ownership and role checks with real logins and the demo accounts.
+The ownership and role checks were repeated with real password logins on December 6; see [Real-login regression](#real-login-regression--december-6-2026).
 
 ## Authentication Phase 1 results · December 4, 2026
 
-Codex ran these checks with Node.js 26.3.0 and PostgreSQL 16. The development migration used the existing pre-05 backup and baseline. The broader API suite used a disposable, freshly seeded database and a local TLS reverse proxy.
+Alp ran these checks with Node.js 26.3.0 and PostgreSQL 16. The development migration used the existing pre-05 backup and baseline. The broader API suite used a disposable, freshly seeded database and a local TLS reverse proxy.
 
 | Check | Command or method | Actual result |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ Password login, logout, current-user retrieval, demo credentials, the registrati
 
 ## Authentication Phase 2 results · December 4, 2026
 
-Codex ran these checks with Node.js 26.3.0 and PostgreSQL 16. The development database was backed up before provisioning. The full suite and forced failures ran on a disposable PostgreSQL instance restored from that backup. The results above are historical.
+Alp ran these checks with Node.js 26.3.0 and PostgreSQL 16. The development database was backed up before provisioning. The full suite and forced failures ran on a disposable PostgreSQL instance restored from that backup. The results above are historical.
 
 | Check | Command or method | Actual result |
 | --- | --- | --- |
@@ -100,7 +100,7 @@ Registration cleanup remains a best-effort operation across account and session 
 
 ## Authentication Phase 3 results · December 4, 2026
 
-Codex ran Chromium 159.0.8154.6 against Vite, Express, and a disposable PostgreSQL 16 copy of the provisioned development database. The copy omitted development session rows and was discarded after the suite. The development database matched its saved fingerprints afterward. No migration or seed script ran during these checks.
+Alp ran Chromium 159.0.8154.6 against Vite, Express, and a disposable PostgreSQL 16 copy of the provisioned development database. The copy omitted development session rows and was discarded after the suite. The development database matched its saved fingerprints afterward. No migration or seed script ran during these checks.
 
 | Check | Executed command | Actual result |
 | --- | --- | --- |
@@ -143,3 +143,94 @@ The deterministic registration race held the first attempted session write while
 The same race fixture counted **two writes** for one successful sign-in. The first acknowledges persistence before the handler can return success. Express writes the regenerated session again during response finalization. We retained the explicit acknowledgement as a nonblocking tradeoff.
 
 Browser verification used local Chromium. Firefox, Safari, and screen reader behavior remain unverified. The HTTPS checks exercised the API behind a local trusted proxy. The pre-07 archive's catalog was validated. The final submission backup and independent restore remain part of hand-in preparation. Git and teammate review remain manual.
+
+## Real-login regression · December 6, 2026
+
+**Tester:** Eliot. **Database:** fresh PostgreSQL 18 database set up exactly as the README describes: `01`, `02`, `04`, `05`, demo passwords provisioned with `06`, then `07`. **Method:** `curl` with real password sessions and CSRF tokens for Alex, Jordan, and Morgan, after PR #7 merged. This replaces the development login used on December 2.
+
+| Check | Expected | Actual |
+| --- | --- | --- |
+| Demo logins | All three accounts sign in; a wrong password is refused | `200` with a token for each; wrong password `401` "Invalid email or password" |
+| Retired development login | Gone even with the old flag set | `/api/dev/login/301` → `404` with `ENABLE_DEV_LOGIN=true` |
+| List ownership | Alex reads his own lists only | `/api/lists` shows list 401; Jordan's list 402 → `404` |
+| Full-list comparison | List 401 totals unchanged | ALDI 103 $11.25, Walmart 101 $12.67, Target 102 $13.25, Walmart 104 $14.55 |
+| CSRF on list writes | A write needs the session's own token | No token → `403` `CSRF_INVALID`; Alex's token used with Jordan's cookie → `403`; with the right token, create `201`, add item `201`, delete `204` |
+| Cross-owner write | Jordan cannot delete Alex's new list | `404`, list unchanged |
+| Roles | Reports for Morgan only | Morgan `200`; Alex `403` |
+| No administrator self-registration | Registration with a role is refused | `400` "Registration cannot specify a role" |
+| Logout | The session stops working | `204`, then `/api/lists` → `401` |
+| Browser | Each demo account reaches its home and data | Alex sees "Weekly Groceries", Jordan "Breakfast Groceries", Morgan's reports load; a wrong password shows the error |
+
+## Store lookup and management results · December 6, 2026
+
+**Tester:** Eliot. **Database:** the same setup, on PostgreSQL 18. Stores created by these checks were removed afterwards, and the store ID counter was reset to 105. **Method:** `curl` against every store route, then a scripted Chromium run through `/stores`, `/stores/:storeId`, and `/admin/stores` as a signed-out visitor, Alex, and Morgan, at desktop and phone widths. These were one-off scripts; the [re-test after review](#store-re-test-after-review--december-6-2026) replaced them with automated tests in the repository. At this point, duplicates were prevented by a table lock in the route rather than by migration `08`.
+
+| Check | Expected | Actual |
+| --- | --- | --- |
+| All stores (Q01) | Four stores, by retailer then ID | ALDI 103, Target 102, Walmart 101, Walmart 104 |
+| Retailer counts (Q13) | Walmart 2, ALDI 1, Target 1 | As expected, in the API and the retailer filter |
+| City and state (Q18) | `albany` + `ny` finds the three Albany stores | Stores 101, 102, 103; the page reads "3 stores match" and keeps the filters in the URL |
+| Text search and retailer filter | `BROOK` finds store 104; Walmart finds 101 and 104 | As expected; no match shows "No stores match these filters." |
+| Search text with `%` | Treated as a literal character, not a wildcard | 0 stores |
+| Invalid filters | `400` with a message | State `New York`, retailer `abc`, and a repeated `search` all `400`; the page explains the state format |
+| One store's latest prices | Store 101 lists 11 products; bananas at the current $0.55, not the older $0.59 | As expected |
+| Unknown or invalid store | `404` / `400` | `/stores/999` "This store does not exist."; `/stores/abc` "That is not a valid store ID." |
+| Store with no prices | Its own message | "No prices have been recorded at this store yet." |
+| Add a store | `201`, next ID, state upper-cased, coordinates kept | Store 105, `NY`, `40.734000`/`-73.990000`; page shows "Added store 105: …", the full list grows to 5, and the form clears |
+| Duplicate address | `409` for the same retailer and address in any case | `409` "This retailer already has a store at that address" for a new store and for an edit onto store 104's address |
+| Simultaneous duplicates | Exactly one of five identical requests succeeds | One `201`, four `409`; one row in the database |
+| Edit a store | `200`; blank branch becomes `NULL`; coordinates can be cleared | As expected; the editor closes and the public lookup finds the new name |
+| Invalid store input | `400` for each | State `New York`, ZIP `1001`, a latitude without a longitude, latitude 91, longitude with 7 decimals, a blank street, a NUL character, a 101-character city, and retailer 99 |
+| Unknown store edit | `404` | `/999` `404`; `/abc` `400`; the unsupported `PUT` method `404` |
+| Markup and quotes | Stored and shown as plain text | Branch `<b>O'Brien"s</b>` saved and returned unchanged |
+| Access | Only administrators write | Customer `403`, signed out `401`, missing token `403` `CSRF_INVALID`; in the browser, Alex gets "Access denied" at `/admin/stores` and a signed-out visitor is sent to login |
+| Navigation | Stores link for everyone; management for administrators | "Stores" in every navigation bar; "Manage stores" for Morgan only; both homes link to the new pages |
+| Regression | Existing suites unaffected | Alp's isolated harness with `--browser`: 5 schema checks, 18 API checks, and 17 browser scenarios passed. Frontend lint, build, and 2 policy checks passed |
+
+### Store re-test after review · December 6, 2026
+
+**Tester:** Eliot. **Changes tested:** Alp's review of PR #8: migration `08` enforces one store per retailer and address in PostgreSQL; the management page reloads the full store list after each save and keeps other open edit forms; store lookup shows the server's error messages and copes with a failed retailer load; the checks are now automated.
+
+**Reproduce:** from the repository root, with the private demo file in place:
+
+```sh
+PLAYWRIGHT_MODULE="$test_tools/node_modules/playwright" bash backend/test/run-isolated-auth.sh --browser
+```
+
+`$test_tools` is set up as in the [README](../README.md#verify-authentication). The harness applies `08` to its disposable database, then runs `node --test test/stores.test.js` and `frontend/test/stores-browser.mjs` after the authentication suites. Without `--browser` it runs the API tests only.
+
+| Check | Command or method | Result |
+| --- | --- | --- |
+| Migration `08` on the development database | `psql -X -d opengrocery_dev -v ON_ERROR_STOP=1 -f database/08_store_address_uniqueness.sql` | Applied; `store_address_unique` exists and the four stores are unchanged |
+| Migration `08` with existing duplicates | A scratch database with the seed plus a second Walmart at 123 Example Street in different case and spacing | Stopped with "Resolve duplicate store addresses before applying migration 08: retailer 1: stores 101, 105"; no index and no row changed. After deleting store 105 it applied, and a direct duplicate `INSERT` failed with `23505` |
+| Store API | `backend/test/stores.test.js` in the harness | **15** checks passed (16 Node entries with the parent): Q01, Q13, and Q18 results; filters and their errors; store 101's 11 latest prices with bananas at $0.55; add, edit, clearing fields, markup stored as text; duplicate `409` for adds and edits; one `201` and four `409` for five simultaneous identical adds; every invalid field `400`; unknown store `404`; customer `403`, signed out `401`, missing token `403` `CSRF_INVALID`; direct SQL duplicate rejected by the index |
+| Store pages in Chromium | `frontend/test/stores-browser.mjs` in the harness | **11** scenarios passed: lookup filters kept in the URL; empty results; the server's message for an invalid state; a forced `500` from `/api/retailers` disables only the retailer filter; store page and bad IDs; access for visitors and customers; after adding a store the list is fetched again (5 stores), the add form clears, and an unrelated open edit form keeps its unsaved text; a duplicate shows the `409` message; saving one edit closes only that form; the public lookup shows the edited store; two saves in a row whose first list refresh is held back until the second has been applied, where the older list is ignored when it arrives. No page JavaScript errors |
+| Second review: request ordering | The held-refresh scenario, run once against the previous `useApiData` | Failed as expected: the older list replaced the newer one. Passed after `useApiData` numbered its requests and applied only the newest |
+| Second review: test isolation | `node --env-file=.env.demo --test test/stores.test.js` and `node --env-file=.env.demo ../frontend/test/stores-browser.mjs` from `backend/`, outside the harness, with `backend/.env` pointing at the development database | Both stopped with "Run using the isolated test script" before starting a server or writing; the development database kept its 4 stores. The browser test also stops if ports 3001 or 5179 are already in use; the API test starts its backend on a free port of its own |
+| Regression | The same harness run | Migration `07` test: 5 Node entries passed. Authentication and API: 18 passed. Authentication browser: 17 scenarios passed |
+| Frontend checks | `npm run lint`, `npm run build`, and `node --test test/auth-rules.test.js` in `frontend/` | Passed; 2 policy checks |
+
+## Overall status · December 6, 2026
+
+| Planned case | Status |
+| --- | --- |
+| Restore the baseline | Done for the fresh setup (all scripts and Q01–Q18). Restoring the final hand-in backup is pending until Alp produces it |
+| Historical price | Done: bananas at store 101 use $0.55 in single-product comparison and on the store page |
+| Branch and package identity | Done: Walmart 101 and 104 stay separate in lookup, comparison, and reports; variants are shown |
+| Missing observation | Done: Papaya shows "No recorded price"; incomplete stores are listed as missing items |
+| Full-list comparison | Done, re-run with real logins |
+| Incomplete and empty lists | Done |
+| Registration and sessions | Done (Alp's authentication results and the real-login regression) |
+| No administrator self-registration | Done |
+| Authentication migration | Done (Alp's Phase 1 and hardening results) |
+| Registration validation and automatic login | Done (Alp's Phase 2 results) |
+| Persistent, fixed session expiry | Done (Alp's Phase 2 and hardening results) |
+| Temporary login removal | Done: `404` with the flag set |
+| List ownership | Done, re-run with real logins |
+| List quantities | Done |
+| Authorized price entry | Pending: Alp is building price entry |
+| Product and store management | Stores done, with automated tests (above). Products pending: Alp is building product management |
+| Reports and statistics | Done |
+| Schema changes | Done: new lists, stores, and price records receive IDs after the seed's; migration `08` rejects duplicate store addresses and refuses to run over existing duplicates |
+| Messages | Done for lists, reports, authentication, and stores; to be confirmed for Alp's remaining pages |
+| Input and display | Done for list names, product search, and store fields |

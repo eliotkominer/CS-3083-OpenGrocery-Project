@@ -6,6 +6,9 @@ import pool from "./db/pool.js";
 import productsRouter from "./routes/products.js";
 import listsRouter from "./routes/lists.js";
 import adminReportsRouter from "./routes/adminReports.js";
+import adminStoresRouter from "./routes/adminStores.js";
+import retailersRouter from "./routes/retailers.js";
+import storesRouter from "./routes/stores.js";
 import authRouter from "./routes/auth.js";
 import { SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS } from "./middleware/auth.js";
 import { requireCsrf } from "./middleware/csrf.js";
@@ -59,6 +62,9 @@ app.get("/api/health/db", async (req, res) => {
 app.use("/api/products", productsRouter);
 app.use("/api/lists", listsRouter);
 app.use("/api/admin/reports", adminReportsRouter);
+app.use("/api/admin/stores", adminStoresRouter);
+app.use("/api/retailers", retailersRouter);
+app.use("/api/stores", storesRouter);
 app.use("/api/auth", authRouter);
 
 app.use("/api", (req, res) => {

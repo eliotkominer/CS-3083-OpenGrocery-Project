@@ -13,7 +13,8 @@ project-opengrocery/
     src/features/products/   Alp: catalog and prices
     src/features/lists/      Eliot: shopping lists and list comparison
     src/features/auth/       Alp: registration, login, logout, home pages
-    src/features/admin/      Alp: price entry, product/store management; Eliot: reports
+    src/features/stores/     Eliot: public store lookup and the shared store form
+    src/features/admin/      Alp: price entry, product management; Eliot: reports, store management
     src/api/            requests to Express
   backend/              Node.js + Express
     src/routes/         HTTP routes by feature
@@ -42,8 +43,8 @@ Everything in this section is required for the final submission. Product browsin
 - Customer registration, login, logout, and sessions
 - Customer and administrator home pages and navigation
 - Administrator price entry
-- Store lookup and the required administrator views of price data
-- Administrator product and store management: adding and editing records
+- The required administrator views of price data
+- Administrator product management: adding and editing products
 
 **Eliot**
 
@@ -52,6 +53,7 @@ Everything in this section is required for the final submission. Product browsin
 - Adding, removing, and updating list items
 - Comparing the total price of a shopping list across stores
 - Administrator reports and statistics page (table or bar chart)
+- Public store lookup and administrator store management: adding and editing stores (moved from Alp on December 6)
 
 **Both**
 
@@ -85,12 +87,13 @@ Routes marked "done" are implemented. Eliot's routes require a customer or admin
 | --- | --- | --- | --- |
 | GET /api/products | Browse and search catalog | Alp | Done |
 | GET /api/products/:productId/prices | Current observed prices by store | Alp | Done |
-| GET /api/stores | Store lookup | Alp | Planned |
+| GET /api/stores, /api/stores/:storeId, /api/retailers | Store lookup and one store's latest prices | Eliot | Done |
 | POST /api/auth/register | Customer registration and automatic sign-in with password login fallback | Alp | Done |
 | POST /api/auth/login and /api/auth/logout | Password sign-in and sign-out | Alp | Done |
 | GET /api/auth/me and /api/auth/csrf | Current user and session-bound token bootstrap | Alp | Done |
 | POST /api/admin/prices | Add a dated price observation | Alp | Planned |
-| POST, PATCH /api/admin/products, /api/admin/stores | Add and edit products and stores | Alp | Planned |
+| POST, PATCH /api/admin/products | Add and edit products | Alp | Planned |
+| POST, PATCH /api/admin/stores | Add and edit stores | Eliot | Done |
 | GET /api/admin/reports?from&to | Statistics for the reports page | Eliot | Done |
 | GET /api/lists | The signed-in customer's lists | Eliot | Done |
 | GET /api/lists/:listId | Items and quantities of an owned list | Eliot | Done |
@@ -118,11 +121,14 @@ Preserve the seven submitted tables: `retailer`, `store`, `product`, `"User"`, `
 
 ### By December 5 — all core features
 
-- Alp: price entry, store lookup, administrator views, product and store management.
+- Alp: price entry, administrator views of price data, product management.
 - Eliot: list and item create/update/delete, list price comparison, reports and statistics page.
 - Both: error and success messages throughout; cross-review and merge each pull request.
 
 ### December 6–8 — testing, documentation, and demo preparation
+
+On December 6, after authentication took longer than planned, store lookup and store management moved from Alp to Eliot so that both could finish in parallel. Alp's price entry selects its store from Eliot's `GET /api/stores`, documented in the [shared technical contract](shared-technical-contract.md#11-stores-and-retailers).
+
 
 - Run the evaluation checks, including invalid inputs and direct requests that bypass the browser.
 - Finish the documentation listed above and back up the final database.

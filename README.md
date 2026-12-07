@@ -26,7 +26,7 @@ The stack is React with JavaScript, HTML, and CSS in the browser, an Express API
 
 ## Local setup
 
-For a fresh PostgreSQL 16 database, run the [table definitions](database/01_create_tables.sql), [demonstration data](database/02_insert_data.sql), [Part 3 schema changes](database/04_part3_schema_changes.sql), and [authentication schema](database/05_authentication_schema.sql) in order. Provision the demo accounts with migration `06` as described below, then use `psql -X -w -v ON_ERROR_STOP=1 -f database/07_authentication_hardening.sql` with the intended database connection. Before updating an existing database, audit its account emails against the [API email format](backend/src/validation.js), back it up, and apply only pending steps in order. The [example queries](database/03_queries_and_results.sql) can run after the data is loaded.
+For a fresh PostgreSQL 16 database, run the [table definitions](database/01_create_tables.sql), [demonstration data](database/02_insert_data.sql), [Part 3 schema changes](database/04_part3_schema_changes.sql), and [authentication schema](database/05_authentication_schema.sql) in order. Provision the demo accounts with migration `06` as described below, then use `psql -X -w -v ON_ERROR_STOP=1 -f database/07_authentication_hardening.sql` and then `-f database/08_store_address_uniqueness.sql` with the intended database connection. Before updating an existing database, audit its account emails against the [API email format](backend/src/validation.js), back it up, and apply only pending steps in order. The [example queries](database/03_queries_and_results.sql) can run after the data is loaded.
 
 Copy [backend/.env.example](backend/.env.example) to `backend/.env` and set the PostgreSQL connection values and a stable random `SESSION_SECRET`. From `backend/`, run `npm ci` and `npm run dev`. From `frontend/`, run `npm ci` and `npm run dev`. If HTTPS terminates at a reverse proxy, set `TRUST_PROXY` to that proxy's trusted address or subnet and have the proxy set `X-Forwarded-Proto` from the actual connection protocol.
 
@@ -42,9 +42,9 @@ The seeded customer accounts are Alex (`301`) and Jordan (`302`). Morgan (`304`)
 
 ### Verify authentication
 
-From the repository root, run `bash backend/test/run-isolated-auth.sh` with PostgreSQL 16 tools, OpenSSL, both packages installed, and the private demo file in place. The harness creates its own database and runs fresh setup, Q01–Q18, migration checks, and API tests. Set `DEMO_ENV_FILE` to an absolute path to use a different private demo file.
+From the repository root, run `bash backend/test/run-isolated-auth.sh` with PostgreSQL 16 tools, OpenSSL, both packages installed, and the private demo file in place. The harness creates its own database and runs fresh setup, Q01–Q18, migration checks, and the authentication and store API tests. Set `DEMO_ENV_FILE` to an absolute path to use a different private demo file.
 
-For the browser run, stop local servers using ports 3001 and 5178, then install Playwright into a private temporary directory. Use the isolated harness so the browser tests can safely inject database errors.
+For the browser run, stop local servers using ports 3001, 5178, and 5179, then install Playwright into a private temporary directory. Use the isolated harness so the browser tests can safely inject database errors.
 
 ```sh
 test_tools=$(mktemp -d)

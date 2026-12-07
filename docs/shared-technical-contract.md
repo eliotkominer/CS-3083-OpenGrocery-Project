@@ -90,7 +90,8 @@ The browser shows the server's `"error"` text. Success messages are written in t
 - Preserve historical scripts `01` through `06`. Migrations apply once.
 - [Migration `05`](../database/05_authentication_schema.sql) creates the PostgreSQL session table, indexes expiry for pruning, and adds the initial lowercase email check.
 - [Migration `07`](../database/07_authentication_hardening.sql) enforces the API's lowercase ASCII email format at the database, retaining the unique constraint. It converts session deadlines to absolute instants using the existing offset-bearing cookie deadline. Expired sessions and rows without a valid absolute deadline are removed. Existing account IDs and domain relationships are preserved.
-- A fresh setup runs `01`, `02`, `04`, and `05`, provisions the demo accounts with `06`, then applies `07`. Back up existing databases and apply pending migrations in order.
+- [Migration `08`](../database/08_store_address_uniqueness.sql) adds the unique index `store_address_unique` on a store's retailer, street, city, state, and ZIP code, ignoring case and surrounding spaces. It changes no rows; if duplicates already exist, it stops and names them.
+- A fresh setup runs `01`, `02`, `04`, and `05`, provisions the demo accounts with `06`, then applies `07` and `08`. Back up existing databases and apply pending migrations in order.
 - The final `pg_dump` backup contains the required schema and demonstration data.
 
 ## 10. Browser authentication
@@ -103,12 +104,33 @@ The protected API wrapper bypasses the browser cache and discards responses from
 
 | Browser route | Access |
 | --- | --- |
-| `/`, `/products`, `/products/:productId` | Public |
+| `/`, `/products`, `/products/:productId`, `/stores`, `/stores/:storeId` | Public |
 | `/login`, `/register` | Public entry points. Signed-in users continue to an authorized page. |
 | `/customer`, `/lists`, `/lists/:listId`, `/lists/:listId/compare` | Customer |
-| `/admin`, `/admin/reports` | Administrator |
+| `/admin`, `/admin/reports`, `/admin/stores` | Administrator |
 
 Frontend route gates guide navigation. Express and PostgreSQL enforce authentication, roles, and list ownership on the actual API requests.
+
+## 11. Stores and retailers
+
+*Added December 6, 2026, for store lookup (UC04) and store management (UC14). Price entry selects its store from `GET /api/stores`.*
+
+`store = { store_id, retailer_id, retailer_name, branch_name, street, city, state, zip_code, latitude, longitude }`. `branch_name`, `latitude`, and `longitude` may be `null`. Coordinates are decimal strings such as `"40.734000"`.
+
+- `GET /api/retailers` (public)
+  - `200` — `{ retailers: [{ retailer_id, name, store_count }] }`, sorted by name.
+- `GET /api/stores?search&retailer_id&city&state` (public)
+  - `200` — `{ stores: [store + priced_products] }`, sorted by retailer name, then store ID. Every filter is optional. `search` matches retailer, branch, street, city, or ZIP code, ignoring case. `city` matches the whole city name, ignoring case. `state` is a two-letter code. `priced_products` counts the products with at least one recorded price at the store.
+  - `400` for a repeated filter, a filter over 100 characters, a state that is not two letters, or an invalid retailer ID.
+- `GET /api/stores/:storeId` (public)
+  - `200` — `{ store, prices: [{ product_id, name, brand, variant, package_size, unit, category, price, observed_at }] }` with the latest observation of each product at that store. `prices` is empty when nothing has been recorded there.
+  - `400` for an invalid ID and `404` for an unknown store.
+- `POST /api/admin/stores` (administrator) — `{ retailer_id, branch_name, street, city, state, zip_code, latitude, longitude }`
+  - `201` — `{ store }`.
+- `PATCH /api/admin/stores/:storeId` (administrator) — the same body, with every field sent. Omitted optional fields are cleared.
+  - `200` — `{ store }`, or `404` for an unknown store.
+
+Both writes trim text and require a retailer, street (1–100 characters), city (1–100), a two-letter state (stored in upper case), and a ZIP code of five digits, optionally followed by `-1234`. A blank branch name is stored as `null`. Latitude (−90 to 90) and longitude (−180 to 180) take up to six decimal places and are given together or not at all. Invalid input or a retailer that does not exist returns `400`. Another store of the same retailer at the same street, city, state, and ZIP code (ignoring case and surrounding spaces) returns `409`. PostgreSQL enforces this with migration `08`'s unique index, so it also holds for simultaneous requests. Stores are never deleted.
 
 ## Authentication implementation order
 

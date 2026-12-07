@@ -1,5 +1,5 @@
 const customerDestination = /^\/(?:customer|lists(?:\/\d+(?:\/compare)?)?)\/?$/i;
-const adminDestination = /^\/admin(?:\/reports)?\/?$/i;
+const adminDestination = /^\/admin(?:\/(?:reports|stores))?\/?$/i;
 
 export function homePath(role) {
   return role === "admin" ? "/admin" : "/customer";
