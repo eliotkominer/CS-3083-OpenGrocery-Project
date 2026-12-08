@@ -1,6 +1,6 @@
 import express from "express";
 import pool from "../db/pool.js";
-import { SEARCH_STORES, STORE_NOT_FOUND, STORE_WITH_LATEST_PRICES } from "../stores/storeQueries.js";
+import { SEARCH_STORES, STORE_NOT_FOUND, STORE_PRODUCT_HISTORY, STORE_WITH_LATEST_PRICES } from "../stores/storeQueries.js";
 import { parseId, parseOptionalText, parseStateCode } from "../validation.js";
 
 // Public store lookup (UC04). Builds on Part 2 Q01 (retailers and their
@@ -53,6 +53,19 @@ router.get("/", async (req, res) => {
 
   res.json({ stores: rows });
 });
+
+router.get("/:storeId/products/:productId", async (req, res) => {
+  const storeId = parseId(req.params.storeId);
+  const productId = parseId(req.params.productId);
+  if (storeId === null) return res.status(400).json({ error: "Invalid store ID" });
+  if (productId === null) return res.status(400).json({ error: "Invalid product ID" });
+
+  const { rows: [history] } = await pool.query(STORE_PRODUCT_HISTORY, [storeId, productId]);
+  if (!history.store) return res.status(404).json(STORE_NOT_FOUND);
+  if (!history.product) return res.status(404).json({ error: "Product not found" });
+  return res.json(history);
+});
+
 
 // One store with the latest price of each product observed there.
 router.get("/:storeId", async (req, res) => {

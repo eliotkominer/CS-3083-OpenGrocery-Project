@@ -3,25 +3,17 @@
 .stores-page {
   max-inline-size: 64rem;
   margin: 2rem auto;
-  padding-inline: 1rem;
   text-align: start;
   overflow-wrap: anywhere;
 }
 
-.stores-page h2 {
+.stores-page h1 {
   margin-block-start: 0.75rem;
 }
 
-.stores-page h3 {
+.stores-page h2 {
   margin-block: 1.5rem 0.5rem;
   color: var(--text-h);
-}
-
-.stores-page input,
-.stores-page select,
-.stores-page button {
-  font: inherit;
-  padding: 0.25rem 0.5rem;
 }
 
 /* Filter and store forms: labelled fields that wrap onto new lines. */
@@ -76,7 +68,7 @@
   margin: 0;
   max-inline-size: 14rem;
   font-size: 0.9em;
-  color: #c62828;
+  color: var(--error-text);
 }
 
 /* Tables scroll sideways on narrow screens instead of squeezing columns. */
@@ -109,7 +101,7 @@
 }
 
 .store-edit-row > td {
-  background: var(--social-bg);
+  background: var(--accent-bg);
 }
 
 /* Store detail facts. */
@@ -128,3 +120,50 @@
 .store-facts dd {
   margin: 0;
 }
+
+.store-lookup { max-inline-size: none; margin-block-start: 0; }
+
+.store-lookup .store-filters input, .store-lookup .store-filters select {
+  min-inline-size: 0;
+}
+
+.store-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  gap: var(--space-3);
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+}
+
+.store-result {
+  display: grid;
+  gap: var(--space-3);
+  align-content: space-between;
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  padding: var(--space-4);
+  background: var(--bg);
+}
+
+.store-result h2 { font-size: 1.0625rem; }
+.store-result p { color: var(--text); }
+.store-coverage { font-size: .875rem; }
+
+
+.stores-page.manage-store-inventory { max-inline-size: none; margin: 0; }
+.manage-store-inventory .admin-page-heading h1 { margin: 0; }
+.manage-store-inventory .store-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+  gap: var(--space-3);
+}
+.manage-store-inventory .store-form > div { min-inline-size: 0; }
+.manage-store-inventory .store-form :is(input, select) {
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: var(--space-2) var(--space-3);
+}
+.manage-store-inventory :is(.store-form-hint, .store-form-actions) { grid-column: 1 / -1; }
+.manage-store-inventory .field-error { max-inline-size: none; }

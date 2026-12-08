@@ -11,7 +11,7 @@ export default function SessionStatus() {
 
   return (
     <section className="account-page">
-      <h2 tabIndex={-1}>Your session</h2>
+      <h1 tabIndex={-1}>Your session</h1>
       {status === "loading" ? (
         <p role="status">Checking your session…</p>
       ) : (

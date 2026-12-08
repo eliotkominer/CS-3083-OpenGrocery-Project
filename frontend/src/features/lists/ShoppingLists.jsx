@@ -8,7 +8,7 @@ import { LIST_ACCESS_MESSAGES } from "./accessMessages.js";
 import formatQuantity from "./formatQuantity.js";
 import "./ShoppingLists.css";
 
-function CreateListForm({ onCreate }) {
+function CreateListForm({ onCreate, focus }) {
   const inputId = useId();
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -29,62 +29,47 @@ function CreateListForm({ onCreate }) {
       <label htmlFor={inputId}>New list name</label>
       <input
         id={inputId}
+        autoFocus={focus}
         value={name}
         onChange={(event) => setName(event.target.value)}
         maxLength={100}
         required
       />
-      <button type="submit" disabled={saving}>
+      <button className="button-primary" type="submit" disabled={saving}>
         {saving ? "Creating…" : "Create list"}
       </button>
     </form>
   );
 }
 
-function ListTable({ lists }) {
-  const captionId = useId();
-
+function ListCards({ lists }) {
   return (
-    <div className="list-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-      <table>
-        <caption id={captionId}>Your shopping lists</caption>
-        <thead>
-          <tr>
-            <th scope="col">List</th>
-            <th scope="col">Products</th>
-            <th scope="col">Total quantity</th>
-            <th scope="col">Created on</th>
-            <th scope="col">Prices</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lists.map((list) => (
-            <tr key={list.list_id}>
-              <th scope="row">
-                <Link to={`/lists/${list.list_id}`}>{list.name}</Link>
-              </th>
-              <td>{list.distinct_products}</td>
-              <td>{formatQuantity(list.total_quantity)}</td>
-              <td>
-                <time dateTime={list.created_at}>{list.created_at.split("T")[0]}</time>
-              </td>
-              <td>
-                {list.distinct_products > 0 && (
-                  <Link
-                    to={`/lists/${list.list_id}/compare`}
-                    aria-label={`Compare store totals for ${list.name}`}
-                  >
-                    Compare stores
-                  </Link>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <section className="list-overview">
+      <h2>Your shopping lists</h2>
+      <ul className="record-list" role="list">
+        {lists.map((list) => (
+          <li className="list-card" key={list.list_id}>
+            <div>
+              <h3><Link to={"/lists/" + list.list_id}>{list.name}</Link></h3>
+              <p className="record-meta">
+                {list.distinct_products} {list.distinct_products === 1 ? "product" : "products"} ·
+                {" "}{formatQuantity(list.total_quantity)} total quantity
+              </p>
+              <p className="record-meta">Created <time dateTime={list.created_at}>{list.created_at.split("T")[0]}</time></p>
+            </div>
+            {list.distinct_products > 0 && (
+              <Link className="button" to={"/lists/" + list.list_id + "/compare"}
+                aria-label={"Compare store totals for " + list.name}>
+                Compare store totals
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
+
 
 export default function ShoppingLists() {
   const { request, user } = useAuth();
@@ -121,7 +106,7 @@ export default function ShoppingLists() {
 
   return (
     <section className="shopping-lists">
-      <h2 tabIndex={-1}>My shopping lists</h2>
+      <h1 tabIndex={-1}>My shopping lists</h1>
       <Notice notice={notice} />
 
       {status === "loading" && <p>Loading shopping lists…</p>}
@@ -134,10 +119,10 @@ export default function ShoppingLists() {
       )}
       {status === "ready" && (
         <>
-          <CreateListForm onCreate={createList} />
+          <CreateListForm onCreate={createList} focus={new URLSearchParams(location.search).has("create")} />
           {lists.length === 0
             ? <p>You have no shopping lists yet. Create one above.</p>
-            : <ListTable lists={lists} />}
+            : <ListCards lists={lists} />}
         </>
       )}
     </section>

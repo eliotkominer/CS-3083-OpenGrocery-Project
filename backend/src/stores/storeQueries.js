@@ -58,6 +58,29 @@ export const STORE_WITH_LATEST_PRICES = `
   ORDER BY product.category, product.name, product.product_id;
 `;
 
+// Price history and its latest record from the same database snapshot.
+export const STORE_PRODUCT_HISTORY = `
+  WITH observations AS (
+    SELECT price_record_id, observed_at, price,
+      json_build_object('price_record_id', price_record_id, 'observed_at', observed_at, 'price', price::text) AS entry
+    FROM PriceRecord
+    WHERE store_id = $1 AND product_id = $2
+  )
+  SELECT
+    (SELECT row_to_json(branch)
+      FROM (SELECT ${STORE_COLUMNS} FROM Store AS store
+            JOIN Retailer AS retailer ON retailer.retailer_id = store.retailer_id
+            WHERE store.store_id = $1) AS branch) AS store,
+    (SELECT row_to_json(package)
+      FROM (SELECT product_id, name, brand, variant, package_size::text AS package_size, unit, category
+            FROM Product WHERE product_id = $2) AS package) AS product,
+    COALESCE(json_agg(entry ORDER BY observed_at ASC, price_record_id ASC), '[]'::json) AS observations,
+    (SELECT entry FROM observations ORDER BY observed_at DESC, price_record_id DESC LIMIT 1) AS latest,
+    json_build_object('count', count(*)::int, 'lowest', min(price)::text, 'highest', max(price)::text) AS stats
+  FROM observations;
+`;
+
+
 // Adds a store and returns it with its retailer name, in one statement.
 export const INSERT_STORE = `
   WITH saved AS (

@@ -19,7 +19,7 @@
 | [backend/scripts/provisionDemoAccounts.js](../backend/scripts/provisionDemoAccounts.js) | Validates demo passwords and applies migration 06 as one transaction |
 | [backend/src/server.js](../backend/src/server.js) | Express startup, route mounts, session and CSRF setup, exact numeric JSON parsing for administrator writes, and API error responses |
 | [backend/src/routes/auth.js](../backend/src/routes/auth.js) | Registration, password login, current-user retrieval, logout, and token bootstrap |
-| [backend/src/routes/products.js](../backend/src/routes/products.js), [stores.js](../backend/src/routes/stores.js), [retailers.js](../backend/src/routes/retailers.js) | Public catalog, current price, store lookup, and retailer endpoints |
+| [backend/src/routes/products.js](../backend/src/routes/products.js), [stores.js](../backend/src/routes/stores.js), [retailers.js](../backend/src/routes/retailers.js) | Public catalog, current prices, branch price history, store lookup, and retailer endpoints |
 | [backend/src/routes/lists.js](../backend/src/routes/lists.js), [listItems.js](../backend/src/routes/listItems.js) | Owner-scoped list and item operations, including whole-basket comparison |
 | [backend/src/routes/adminPrices.js](../backend/src/routes/adminPrices.js) | Administrator price observation insertion and Q10–Q12 inspection |
 | [backend/src/routes/adminProducts.js](../backend/src/routes/adminProducts.js) | Administrator product creation, validation, and partial metadata updates |
@@ -39,6 +39,7 @@
 | [backend/test/backend-fixture.js](../backend/test/backend-fixture.js), [run-isolated-auth.sh](../backend/test/run-isolated-auth.sh) | Backend test process and sign-in helpers, disposable setup, historical SQL, and suite orchestration |
 | [backend/test/admin-management.test.js](../backend/test/admin-management.test.js) | Administrator API and PostgreSQL checks for permissions, prices, attribution, products, and preserved references |
 | [backend/test/stores.test.js](../backend/test/stores.test.js) | Store API checks for public lookup, role and CSRF enforcement, validation, and concurrent duplicate writes |
+| [backend/test/store-price-history.test.js](../backend/test/store-price-history.test.js) | Public history checks for branch isolation, chronology, tie order, boundaries, and empty results |
 | [frontend/package.json](../frontend/package.json), [package-lock.json](../frontend/package-lock.json), [vite.config.js](../frontend/vite.config.js), [eslint.config.js](../frontend/eslint.config.js) | Frontend commands, pinned dependencies, same-origin API proxy, and lint rules |
 | [frontend/index.html](../frontend/index.html), [src/index.css](../frontend/src/index.css), [favicon.svg](../frontend/public/favicon.svg) | Browser entry document, base styles, and site icon |
 | [frontend/.gitignore](../frontend/.gitignore), [README.md](../frontend/README.md) | Vite scaffold ignore rules and starter documentation |
@@ -50,10 +51,11 @@
 | [frontend/src/features/auth/AuthProvider.jsx](../frontend/src/features/auth/AuthProvider.jsx), [useAuth.js](../frontend/src/features/auth/useAuth.js) | In-memory authentication state, session restoration, serialized mutations, and protected requests |
 | [frontend/src/features/auth/AuthPage.jsx](../frontend/src/features/auth/AuthPage.jsx) | Registration and login forms and their validation feedback |
 | [frontend/src/features/auth/RequireRole.jsx](../frontend/src/features/auth/RequireRole.jsx), [SessionStatus.jsx](../frontend/src/features/auth/SessionStatus.jsx) | Protected route gates and recoverable session feedback |
-| [frontend/src/features/auth/AccountHome.jsx](../frontend/src/features/auth/AccountHome.jsx), [authRules.js](../frontend/src/features/auth/authRules.js) | Role-specific homes, continuation allowlist, and password byte and character rules |
+| [frontend/src/features/auth/AccountHome.jsx](../frontend/src/features/auth/AccountHome.jsx), [authRules.js](../frontend/src/features/auth/authRules.js) | Customer home, continuation allowlist, and password byte and character rules |
 | [frontend/src/features/lists/ShoppingLists.jsx](../frontend/src/features/lists/ShoppingLists.jsx), [ShoppingListDetail.jsx](../frontend/src/features/lists/ShoppingListDetail.jsx) | List and item workflows with account-scoped requests and notices |
 | [frontend/src/features/lists/ListComparison.jsx](../frontend/src/features/lists/ListComparison.jsx), [ShoppingLists.css](../frontend/src/features/lists/ShoppingLists.css), [accessMessages.js](../frontend/src/features/lists/accessMessages.js), [formatQuantity.js](../frontend/src/features/lists/formatQuantity.js) | List comparison, list feature styling, role errors, and quantity formatting |
 | [frontend/src/features/products/ProductCatalog.jsx](../frontend/src/features/products/ProductCatalog.jsx), [ProductCatalog.css](../frontend/src/features/products/ProductCatalog.css), [ProductPriceComparison.jsx](../frontend/src/features/products/ProductPriceComparison.jsx), [ProductPriceComparison.css](../frontend/src/features/products/ProductPriceComparison.css) | Catalog search, latest prices by store, and product page styles |
+| [frontend/src/features/admin/AdminHome.jsx](../frontend/src/features/admin/AdminHome.jsx) | Administrator quick actions and inventory and observation totals |
 | [frontend/src/features/admin/AdminPrices.jsx](../frontend/src/features/admin/AdminPrices.jsx) | Price form and public branch selector, submission feedback, and attributed, unattributed, and unpriced tables |
 | [frontend/src/features/admin/AdminProducts.jsx](../frontend/src/features/admin/AdminProducts.jsx) | Product creation and editing, full catalog reload, and result feedback |
 | [frontend/src/features/admin/ManageStores.jsx](../frontend/src/features/admin/ManageStores.jsx), [StoreEditorTable.jsx](../frontend/src/features/admin/StoreEditorTable.jsx) | Store creation and inline editing with shared administrator save state and independent store-list refresh feedback |
@@ -61,6 +63,7 @@
 | [frontend/src/features/admin/ProductTable.jsx](../frontend/src/features/admin/ProductTable.jsx), [AdminManagement.css](../frontend/src/features/admin/AdminManagement.css) | Shared administrator product table and responsive form and table styles |
 | [frontend/src/features/admin/useAdminActionNotice.js](../frontend/src/features/admin/useAdminActionNotice.js) | Account-scoped administrator save status, result notices, and list refresh triggers |
 | [frontend/src/features/stores/StoreLookup.jsx](../frontend/src/features/stores/StoreLookup.jsx), [StoreDetail.jsx](../frontend/src/features/stores/StoreDetail.jsx), [StoreFilters.jsx](../frontend/src/features/stores/StoreFilters.jsx), [filterParams.js](../frontend/src/features/stores/filterParams.js) | Public lookup, branch price detail, filter controls, and URL query handling |
+| [frontend/src/features/stores/StorePriceHistory.jsx](../frontend/src/features/stores/StorePriceHistory.jsx), [StorePriceHistory.css](../frontend/src/features/stores/StorePriceHistory.css) | Branch-specific package details, price plot, and exact observation table |
 | [frontend/src/features/stores/StoreForm.jsx](../frontend/src/features/stores/StoreForm.jsx), [storeText.js](../frontend/src/features/stores/storeText.js), [Stores.css](../frontend/src/features/stores/Stores.css) | Store add and edit form, display helpers, and shared store page styles |
 | [frontend/test/auth-rules.test.js](../frontend/test/auth-rules.test.js) | Redirect allowlist and registration password boundary checks |
 | [frontend/test/auth-browser.mjs](../frontend/test/auth-browser.mjs) | Chromium integration scenarios using the disposable database and private demo file |
@@ -73,6 +76,8 @@
 | [progress-report.md](progress-report.md) | Internal worksheet for gathering evidence before the mandatory report |
 | [use-case-report.md](use-case-report.md) | Each implemented use case with its checks and the exact SQL it executes |
 | [evaluation.md](evaluation.md) | Acceptance checks, executed results, integrated verification, and outstanding checks |
+| [redesign-plan.md](redesign-plan.md) | Approved redesign phases, scope, and acceptance criteria |
+| [design-system.md](design-system.md) | Approved theme, typography, controls and responsive layouts |
 | [part3-implementation-plan.md](part3-implementation-plan.md) | Agreed Part 3 scope, ownership, API routes, shared decisions, milestones, and stretch goals |
 | [shared-technical-contract.md](shared-technical-contract.md) | Session and authentication behavior, migration order, and administrator API contracts |
 | [file-inventory.md](file-inventory.md) | This index and the reference-file locations |

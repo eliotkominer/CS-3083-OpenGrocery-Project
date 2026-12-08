@@ -6,7 +6,7 @@ OpenGrocery is a two-person grocery price comparison project for NYU Tandon's **
 
 The team submitted the ER design in Part 1 and the relational design, PostgreSQL scripts, and sample queries in Part 2. Part 3, the web application, is in progress and due December 8, 2026. The prices and stores in the seed are fictional.
 
-The application supports public product search, price comparison, and store lookup. It also supports customer registration and login, role-specific home pages, private shopping lists, and administrator reports, price management, product management, and store management. The browser restores sign-in state from the API and PostgreSQL-backed session. See the [implementation agreement](docs/part3-implementation-plan.md).
+The application supports public product search, price comparison, store lookup, and price history for a package at an individual branch. Customers can manage private shopping lists and compare basket totals. The administrator workspace includes product and store inventories, price entry and inspection, and reports. The browser restores sign-in state from the API and PostgreSQL-backed session. See the [implementation agreement](docs/part3-implementation-plan.md) and [redesign plan](docs/redesign-plan.md).
 
 ## Database and application
 
@@ -96,7 +96,7 @@ cmp "$migration_prefix.before" "$migration_prefix.after"
 
 ### Verify authentication and administrator management
 
-From the repository root, run `bash backend/test/run-isolated-auth.sh` with Node.js 26, PostgreSQL 16 tools, OpenSSL, both packages installed, and the private demo file in place. The harness checks test isolation, creates a disposable PostgreSQL cluster, applies migrations through `08`, runs Q01–Q18, and runs the authentication, store, and administrator API suites. Set `DEMO_ENV_FILE` to an absolute path to use a different private demo file.
+From the repository root, run `bash backend/test/run-isolated-auth.sh` with Node.js 26, PostgreSQL 16 tools, OpenSSL, both packages installed, and the private demo file in place. The harness checks test isolation, creates a disposable PostgreSQL cluster, applies migrations through `08`, runs Q01–Q18, and runs the authentication, store, branch price history, and administrator API suites. Set `DEMO_ENV_FILE` to an absolute path to use a different private demo file.
 
 For the browser run, stop local servers using ports 3001, 5178, and 5179, then install Playwright into a private temporary directory. Use the isolated harness so the browser tests can safely inject database errors.
 
@@ -111,7 +111,7 @@ The browser option runs the authentication, administrator, and stores Chromium s
 
 ### Demonstrate authentication
 
-1. Open the frontend URL printed by Vite. Browse products and compare a product while signed out. Open `/lists` directly to see the login redirect.
+1. Open the frontend URL printed by Vite. Browse products and compare a product while signed out. Open the Walmart history for Bananas to see two dated observations. Open `/lists` directly to see the login redirect.
 2. Register a new customer through **Register**. Successful automatic sign-in opens the customer home. **Manage shopping lists** opens an empty list overview. If session persistence fails after account creation, the login page confirms that the account was created and lets the customer sign in.
 3. Log out. Sign in as Alex or Jordan using the private demo credentials to view existing lists and compare store totals. Use separate browser profiles to demonstrate independent sessions and cross-owner access controls.
 4. Sign in as Morgan to open the administrator home and **Reports**. Refresh to demonstrate session restoration. **Log out** returns to the public catalog.
@@ -120,10 +120,10 @@ The [browser route table](docs/shared-technical-contract.md#10-browser-authentic
 
 ### Demonstrate administrator management
 
-From Morgan's home, open **Prices** to record a price for a selected package and branch. The selector reads the public store list. Leave the date blank to record the current database time. The same page shows attributed observations, unattributed observations, and packages with no recorded price. The product link opens the public latest-price comparison. A correction is a new observation.
+From Morgan's home, select **Record price** to record a price for a package and branch. Leave the date blank to record the current database time. Filter observations by product, branch, date, or attribution. The same page lists packages with no recorded price, and each product link opens the public latest-price comparison. Record a correction as a new observation.
 
-Open **Manage products** to add a package or use **Edit** to correct an existing package. Each save reloads the full product list. Create a new product for a materially different package so earlier prices and shopping-list items keep their original meaning. See the [administrator API contract](docs/shared-technical-contract.md#11-administrator-price-and-product-management) and [SQL report](docs/use-case-report.md#uc11--administrator-adds-a-price-observation).
+Open **Manage products** and select **New product** to add a package, or use **Edit** on its inventory row to correct the details. Each save reloads the catalog. Create a new product for a materially different package so earlier prices and shopping-list items keep their original meaning. See the [administrator API contract](docs/shared-technical-contract.md#11-administrator-price-and-product-management) and [SQL report](docs/use-case-report.md#uc11--administrator-adds-a-price-observation).
 
-Open **Manage stores** to add a branch or correct its details. The public **Stores** page lists branches and opens each branch's current observations. Store edits preserve the branch ID and its price references. See the [store API contract](docs/shared-technical-contract.md#12-stores-and-retailers).
+Open **Manage stores** and select **New store**, or use **Edit** on the branch row. The public **Stores** page links to each branch's current prices and package histories. Store edits preserve the branch ID and its price references. See the [store API contract](docs/shared-technical-contract.md#12-stores-and-retailers).
 
 The team keeps course PDFs in its external course folder.

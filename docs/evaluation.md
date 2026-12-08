@@ -298,3 +298,36 @@ The final harness exited successfully with zero failures and zero skips. Early b
 | Schema changes | Done: new lists, stores, and price records receive IDs after the seed's; migration `08` rejects duplicate store addresses and refuses to run over existing duplicates |
 | Messages | Lists, reports, authentication, prices, products, and stores have recorded results. Integrated coverage includes store-save navigation and administrator Home feedback. |
 | Input and display | Done for list names, product search, and store fields |
+
+## Local redesign candidate verification · December 7, 2026
+
+The candidate was evaluated separately from the integrated submission baseline. The December 7 baseline run passed 46 Chromium scenarios and 63 Node test entries. Candidate checks ran on Node.js 26.3.0, fresh PostgreSQL 16.15 instances, and Chromium with temporary HTTP loopback ports. The original schema, migrations, seed data, dependency manifests, and lockfiles matched the candidate byte for byte.
+
+The local paths and test scripts are recorded in HANDOVER.md. The harness consumes the private demo configuration by path. Historical browser captures use the original observations. Tie, zero-price, and maximum-value cases use fixtures scoped to the disposable verification database.
+
+| Executed command | Expected outcome | Observed outcome |
+| --- | --- | --- |
+| `bash run-browser.sh 1` | Accessible navigation and reflow | Skip link, keyboard disclosure, Escape, active route, delayed route focus, and responsive layout passed at the foundation milestone. |
+| `bash run-browser.sh 2a` and `bash run-browser.sh 2b` | Complete shopper workflows and stable filters | Catalog facets, store auto-apply, reload, clear and return paths, mobile prices, authentication, list quantities, and origin navigation passed. The complete example showed ALDI at $11.25. The incomplete example named Whole Milk at both affected branches. |
+| `bash run-browser.sh 3` | Administrator actions, forms, and reports support desktop and mobile workflows | Home quick actions opened the intended forms. Inventory identity and Edit stayed together at 320px. Cancel returned focus, invalid price submission produced feedback before any write, and the hovered primary action passed the contrast check. A date range with no monthly observations preserved the overall count and current-price report. |
+| `bash run-browser.sh 4` | History preserves exact observations and origin | Walmart 101 bananas showed $0.59 followed by $0.55. The API and the browser covered distinct branches, equal timestamps, repeated values, $0.00, single and empty histories, and refresh and direct-link navigation. The 320px check also passed with 100-character package and branch names and a valid $99999999.99 price. |
+| `bash run-browser.sh 5` | Admin inspection and suggestions retain existing behavior | Inventory search, filters, a new unit value, retained store drafts, inclusive price dates, attribution, and the unpriced inventory passed. Product, store, and price fit before lateral scrolling at 320px and 393px. A price save refreshed results while preserving filter selection and focus. |
+| `bash run-browser.sh a11y` with `REDESIGN_AXE` | Scan representative loaded states with axe-core WCAG rules | **36 scans** at 393px dark and 1440px light reported zero violations for the selected WCAG 2.2 AA tags. The scan included the failed retailer filter and the list editor with its delete control. |
+| `bash run-regression.sh` | Preserve the combined regression and include the history API case | **46 Chromium scenarios** and **64 Node test entries** passed with zero failures and zero skips. The combined suites retained the original role, ownership, CSRF, numeric validation, historical references, delayed-save, and refresh-order assertions. The temporary launcher assigned alternate loopback ports. |
+| `node --test --test-isolation=none frontend/test/auth-rules.test.js` | Preserve login continuation and password constraints | **2 checks passed**. |
+| `npm --prefix frontend run lint` and `npm --prefix frontend run build -- --outDir <temporary directory> --emptyOutDir` | Lint and compile the candidate | Both exited successfully. |
+
+Rendered screenshots were reviewed at each milestone. Targeted reflow checks used 320, 393, 768, 1280, and 1440 CSS pixels in light and dark appearances. Final screenshot review caught low hover contrast and clipped observation amounts. Both were corrected, and the existing keyboard-scroll check passed. Browser coverage used Chromium emulation. Physical-device, browser zoom and screen-reader verification, the final hand-in backup, an independent restore, and team rehearsal are pending.
+
+## Redesign integration verification · December 8, 2026
+
+The maintainer reported manual visual acceptance of the frozen candidate before integration. The integrated application and tests matched the accepted files byte for byte. Checksums taken before and after the transfer matched for SQL files 01–08, including the seed, and both dependency manifests and lockfiles.
+
+| Executed command or check | Observed result |
+| --- | --- |
+| `bash backend/test/run-isolated-auth.sh --browser` | **46 Chromium scenarios** and **64 Node test entries** passed with zero failures or skips. The harness used disposable PostgreSQL and ran Q01–Q18, the original combined regressions, and the new branch price history API check. |
+| `node --test --test-isolation=none frontend/test/auth-rules.test.js` | **2 checks passed** for sign-in continuation and password constraints. |
+| `npm --prefix frontend run lint` | Passed. |
+| `npm --prefix frontend run build -- --outDir <temporary directory> --emptyOutDir` | Passed. Built assets matched the verified frozen candidate byte for byte. |
+
+The combined suite ran from a temporary mirror of the integrated repository because port 3001 was occupied. The mirror assigned alternate ports to the browser runners and Vite proxy. Policy tests, lint, and build ran from the project root. The final hand-in backup, independent restore, and team rehearsal remain open.

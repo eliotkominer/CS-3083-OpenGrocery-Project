@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 import useApiData from "../../api/useApiData.js";
 import LoadError from "../../components/LoadError.jsx";
 import Notice from "../../components/Notice.jsx";
@@ -15,17 +16,41 @@ const fields = [
   { name: "category", label: "Category", required: true },
 ];
 
-function ProductList({ onEdit, saving }) {
-  const { status, data } = useApiData("/api/products");
+function ProductList({ catalog, onEdit, saving, search, category, onSearch, onCategory }) {
+  const searchField = useRef(null);
+  const { status, data, refreshError } = catalog;
+  const products = data?.products ?? [];
+  const categories = [...new Set(products.map((product) => product.category))].sort((a, b) => a.localeCompare(b));
+  const term = search.trim().toLowerCase();
+  const matches = products.filter((product) => (!category || product.category === category)
+    && (!term || [product.name, product.brand, product.variant, String(product.product_id)].some((value) => value?.toLowerCase().includes(term))));
 
   return (
     <section className="admin-section">
-      <h3 id="admin-product-list">Full product list</h3>
+      <h2 id="admin-product-list">Full product list</h2>
+      <search className="filter-bar">
+        <div className="filter-field filter-search">
+          <label htmlFor="inventory-product-search">Search inventory</label>
+          <input id="inventory-product-search" ref={searchField} type="search" value={search} onChange={(event) => onSearch(event.target.value)} />
+        </div>
+        <div className="filter-field">
+          <label htmlFor="inventory-product-category">Categories</label>
+          <select id="inventory-product-category" value={category} onChange={(event) => onCategory(event.target.value)}>
+            <option value="">All categories</option>
+            {category && !categories.includes(category) && <option>{category}</option>}
+            {categories.map((value) => <option key={value}>{value}</option>)}
+          </select>
+        </div>
+        {(search || category) && (
+          <button type="button" onClick={() => { onSearch(""); onCategory(""); searchField.current?.focus(); }}>Clear filters</button>
+        )}
+      </search>
       {status === "loading" && <p>Loading products…</p>}
       {status === "error" && <LoadError fallback="Could not load the product list." />}
-      {status === "ready" && (data.products.length > 0
-        ? <ProductTable products={data.products} labelledBy="admin-product-list" onEdit={onEdit} saving={saving} />
-        : <p>No products are in the catalog yet.</p>)}
+      {refreshError && <LoadError fallback="The product list could not be refreshed. Reload the page for the latest inventory." />}
+      {status === "ready" && (matches.length > 0
+        ? <ProductTable products={matches} labelledBy="admin-product-list" onEdit={onEdit} saving={saving} />
+        : <p role="status">{products.length ? "No products match these filters." : "No products are in the catalog yet."}</p>)}
     </section>
   );
 }
@@ -33,20 +58,46 @@ function ProductList({ onEdit, saving }) {
 export default function AdminProducts() {
   const { notice, report, reportInvalid, revision, save, saving } = useAdminActionNotice("products");
   const [editing, setEditing] = useState(null);
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("");
+  const { reload, ...catalog } = useApiData("/api/products");
+  const loadedRevision = useRef(revision);
+  const suggestions = Object.fromEntries(["brand", "category", "unit"].map((field) => [
+    field, [...new Set((catalog.data?.products ?? []).map((item) => item[field]).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+  ]));
+  const [params, setParams] = useSearchParams();
+  const addTrigger = useRef(null);
+  const editTrigger = useRef(null);
   const nameField = useRef(null);
-  const formHeading = useRef(null);
+  const adding = params.get("form") === "add";
+  const editorOpen = adding || Boolean(editing) || saving;
 
   useEffect(() => {
     document.title = "OpenGrocery | Product management";
   }, []);
 
   useEffect(() => {
-    if (editing) nameField.current?.focus();
-  }, [editing]);
+    if (editing || adding) nameField.current?.focus();
+  }, [editing, adding]);
+
+  useEffect(() => {
+    if (revision === loadedRevision.current) return;
+    loadedRevision.current = revision;
+    void reload();
+  }, [reload, revision]);
+
+  function openEdit(product, button) {
+    editTrigger.current = button;
+    if (adding) setParams({});
+    setEditing(product);
+  }
 
   function finishEditing() {
     setEditing(null);
-    formHeading.current?.focus();
+    setParams({});
+    const invoker = editTrigger.current;
+    editTrigger.current = null;
+    requestAnimationFrame(() => (invoker?.isConnected ? invoker : addTrigger.current)?.focus());
   }
 
   async function saveProduct(event) {
@@ -77,11 +128,17 @@ export default function AdminProducts() {
 
   return (
     <section className="admin-management">
-      <h2 tabIndex={-1}>Product management</h2>
-      <section className="admin-panel">
-        <h3 id="product-form-heading" tabIndex={-1} ref={formHeading}>{editing ? "Edit product" : "Add product"}</h3>
-        {editing && <p>Correct details for this package. Add a new product for a different package.</p>}
-        <Notice notice={notice} />
+      <header className="admin-page-heading">
+        <h1 tabIndex={-1}>Product management</h1>
+        <button className="button-primary" type="button" ref={addTrigger}
+          onClick={() => { setEditing(null); setParams({ form: "add" }); }} disabled={saving}>
+          New product
+        </button>
+      </header>
+      <Notice notice={notice} />
+      {editorOpen && <section className="admin-panel">
+        <h2 id="product-form-heading">{editing ? "Edit product" : "Add product"}</h2>
+        {editing && <p className="page-intro">{editing.name} · {editing.package_size} {editing.unit}</p>}
         <form key={editing?.product_id} method="post" className="admin-form" aria-labelledby="product-form-heading" onSubmit={saveProduct} onInvalid={reportInvalid}>
           <fieldset disabled={saving} className="admin-fields">
             <legend className="visually-hidden">Product details</legend>
@@ -96,8 +153,14 @@ export default function AdminProducts() {
                   name={name}
                   required={required}
                   inputMode={inputMode}
+                  list={suggestions[name]?.length ? "product-suggestions-" + name : undefined}
                   defaultValue={editing?.[name] ?? ""}
                 />
+                {suggestions[name]?.length > 0 && (
+                  <datalist id={"product-suggestions-" + name}>
+                    {suggestions[name].map((value) => <option key={value} value={value} />)}
+                  </datalist>
+                )}
               </div>
             ))}
           </fieldset>
@@ -105,11 +168,12 @@ export default function AdminProducts() {
             <button className="account-button account-primary" type="submit" disabled={saving}>
               {saving ? "Saving…" : editing ? "Save changes" : "Add product"}
             </button>
-            {editing && <button className="account-button" type="button" onClick={finishEditing} disabled={saving}>Cancel</button>}
+            <button type="button" onClick={finishEditing} disabled={saving}>Cancel</button>
           </div>
         </form>
-      </section>
-      <ProductList key={revision} saving={saving} onEdit={setEditing} />
+      </section>}
+      <ProductList catalog={catalog} saving={saving} onEdit={openEdit} search={search} category={category}
+        onSearch={setSearch} onCategory={setCategory} />
     </section>
   );
 }

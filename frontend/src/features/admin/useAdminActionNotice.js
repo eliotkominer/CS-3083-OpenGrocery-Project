@@ -70,7 +70,8 @@ export default function useAdminActionNotice(section) {
 
   function reportInvalid(event) {
     const { target, currentTarget } = event;
-    if (target !== currentTarget.querySelector(":invalid")) return;
+    const invalid = Array.from(currentTarget.elements).find((field) => field.willValidate && !field.validity.valid);
+    if (target !== invalid) return;
     const label = target.labels[0].textContent.replace(/\s+\*$/, "");
     report("error", `${target.validationMessage} (${label})`);
   }

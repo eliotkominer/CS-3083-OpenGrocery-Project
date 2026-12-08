@@ -64,7 +64,7 @@ async function path(page, target) {
   await page.waitForURL(origin + target);
 }
 
-const heading = (page, name) => page.getByRole("heading", { level: 2, name, exact: true });
+const heading = (page, name) => page.getByRole("heading", { level: 1, name, exact: true });
 const nav = (page) => page.getByRole("navigation", { name: "Main" });
 const main = (page) => page.getByRole("main");
 const navLink = (page, name) => nav(page).getByRole("link", { name, exact: true });
@@ -359,12 +359,12 @@ try {
     await page.getByLabel("Product", { exact: true }).selectOption("202");
     await page.getByLabel("Quantity", { exact: true }).fill("1.5");
     await page.getByRole("button", { name: "Add to list", exact: true }).click();
-    await visible(page.getByRole("row").getByRole("link", { name: "Bananas" }));
+    await visible(page.getByRole("listitem").getByRole("link", { name: "Bananas", exact: true }));
     await page.getByLabel("Quantity of Bananas", { exact: true }).fill("2");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await visible(page.getByText(/set Bananas to 2/i));
     await page.getByRole("button", { name: "Remove Bananas", exact: true }).click();
-    await hidden(page.getByRole("row").getByRole("link", { name: "Bananas" }));
+    await hidden(page.getByRole("listitem").getByRole("link", { name: "Bananas", exact: true }));
     page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: /delete list/i }).click();
     await path(page, "/lists");
@@ -379,9 +379,12 @@ try {
     await signIn(admin, morgan);
     await path(admin, "/admin");
     await visible(heading(admin, "Welcome, " + morgan.name));
-    await visible(navLink(admin, "Products"));
+    await admin.getByRole("button", { name: "Sections", exact: true }).click();
+    await visible(navLink(admin, "Browse groceries"));
+    assert.equal(await navLink(admin, "Browse groceries").getAttribute("href"), "/products");
     await visible(navLink(admin, "Reports"));
     await hidden(navLink(admin, "Shopping lists"));
+    await admin.getByRole("button", { name: "Sections", exact: true }).click();
     await fits(admin);
     await main(admin).getByRole("link", { name: /view administrator reports/i }).click();
     await path(admin, "/admin/reports");

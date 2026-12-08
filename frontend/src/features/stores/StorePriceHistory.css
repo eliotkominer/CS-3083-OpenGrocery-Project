@@ -1,0 +1,66 @@
+.price-history { max-inline-size: 52rem; }
+.history-identity { margin-block: var(--space-4); }
+.history-identity h2 { margin: 0; }
+.history-overview, .history-panel {
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  background: var(--bg);
+}
+.history-overview {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.history-amount { font-size: 1.75rem; }
+.history-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  gap: var(--space-3);
+  margin-block: var(--space-4);
+}
+.history-stats div { border-block-end: 1px solid var(--border); padding-block: var(--space-2); }
+.history-stats dt { color: var(--text); font-size: .875rem; }
+.history-stats dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.history-panel { margin: var(--space-4) 0; }
+.history-chart figcaption { font-weight: 700; }
+.history-axis {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin-block: var(--space-3);
+}
+.history-axis-labels, .history-date-labels { color: var(--text); font-size: .8125rem; }
+.history-axis-labels { display: flex; flex-direction: column; justify-content: space-between; }
+.history-axis-labels.is-flat { justify-content: center; }
+.history-date-labels { grid-column: 2; display: flex; justify-content: space-between; gap: var(--space-2); }
+.history-plot {
+  position: relative;
+  margin-block: .55rem;
+  block-size: clamp(7rem, 24vw, 12rem);
+  border-block: 1px solid var(--border);
+  margin-inline-end: .35rem;
+}
+.history-point {
+  position: absolute;
+  inset-inline-start: var(--at);
+  inset-block-end: var(--price);
+  inline-size: .65rem;
+  block-size: .65rem;
+  border-radius: 50%;
+  background: var(--accent);
+  translate: -50% 50%;
+}
+.history-point.is-latest { z-index: 1; border: 2px solid var(--bg); outline: 1px solid var(--accent); }
+.history-table { inline-size: 100%; border-collapse: collapse; table-layout: fixed; }
+.history-table :is(th, td) {
+  padding: var(--space-2);
+  border-block-end: 1px solid var(--border);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.history-table th:first-child { inline-size: 63%; }
+.history-table small { display: block; font-weight: 400; }
+

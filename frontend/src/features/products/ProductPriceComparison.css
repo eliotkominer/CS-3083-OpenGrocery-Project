@@ -1,12 +1,11 @@
 .product-price-comparison {
   max-inline-size: 58rem;
   margin: 2rem auto;
-  padding-inline: 1rem;
   text-align: start;
   overflow-wrap: anywhere;
 }
 
-.product-price-comparison h2 {
+.product-price-comparison h1 {
   margin-block-start: 0.75rem;
 }
 
@@ -55,4 +54,19 @@
 
 .price-table-scroll time {
   white-space: nowrap;
+}
+
+.product-price-comparison { margin-block-start: 0; }
+.product-summary { margin-block-end: var(--space-5); }
+.product-price-comparison .record-heading h3 { margin: 0; }
+.price-table-scroll table { min-inline-size: 33rem; }
+.price-table-scroll td .result-badge { inline-size: fit-content; }
+
+.history-link {
+  display: block;
+  inline-size: fit-content;
+  min-block-size: 1.5rem;
+  margin-block-start: var(--space-1);
+  font-size: .875rem;
+  font-weight: 600;
 }
