@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 import { Link, useNavigate } from "react-router";
+import Notice from "../../components/Notice.jsx";
+import useCustomerActions from "../lists/useCustomerActions.js";
 import useApiData from "../../api/useApiData.js";
 import LoadError from "../../components/LoadError.jsx";
 import { useAuth } from "./useAuth.js";
@@ -7,6 +9,7 @@ import { useAuth } from "./useAuth.js";
 function CustomerHome({ name }) {
   const { status, data, reload } = useApiData("/api/lists");
   const navigate = useNavigate();
+  const { lastError } = useCustomerActions();
 
   function searchProducts(event) {
     event.preventDefault();
@@ -17,6 +20,7 @@ function CustomerHome({ name }) {
   return (
     <section className="customer-home">
       <h1 tabIndex={-1}>Welcome, {name}</h1>
+      <Notice notice={lastError} />
       <form className="filter-bar customer-search" onSubmit={searchProducts}>
         <div className="filter-field filter-search">
           <label htmlFor="home-product-search">Search products</label>

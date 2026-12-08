@@ -6,6 +6,7 @@ import Notice from "../../components/Notice.jsx";
 import ProductTable from "./ProductTable.jsx";
 import useAdminActionNotice from "./useAdminActionNotice.js";
 import "./AdminManagement.css";
+import formatQuantity from "../lists/formatQuantity.js";
 
 const PRICES_API = "/api/admin/prices";
 
@@ -71,7 +72,7 @@ function PriceEntry({ action }) {
           <div className="admin-field">
             <label htmlFor="observation-time">Observation date and time (optional)</label>
             <input id="observation-time" name="observed_at" type="datetime-local" aria-describedby="time-hint" />
-            <small id="time-hint">Use the database’s local time. Leave blank to use the current database time.</small>
+            <small id="time-hint">Use the database’s local time; future times are refused. Leave blank to use the current database time.</small>
           </div>
         </fieldset>
         <button className="account-button account-primary" type="submit" disabled={saving}>
@@ -115,7 +116,7 @@ function Observations({ rows, hasObservations, attributed = false }) {
                 <tr key={row.price_record_id}>
                   <th scope="row">
                     <Link to={`/products/${row.product_id}`}>{row.product_name}</Link>
-                    <small>{[row.brand, row.variant, `${row.package_size} ${row.unit}`].filter(Boolean).join(" · ")}</small>
+                    <small>{[row.brand, row.variant, `${formatQuantity(row.package_size)} ${row.unit}`].filter(Boolean).join(" · ")}</small>
                   </th>
                   <td>
                     {row.retailer_name}
@@ -144,7 +145,7 @@ function ObservationFilters({ data, filters, update, clear, invalidRange }) {
   const products = new Map();
   const stores = new Map();
   for (const row of [...data.attributed, ...data.unattributed]) {
-    products.set(row.product_id, [row.product_name, row.brand, row.variant, `${row.package_size} ${row.unit}`, `#${row.product_id}`].filter(Boolean).join(" · "));
+    products.set(row.product_id, [row.product_name, row.brand, row.variant, `${formatQuantity(row.package_size)} ${row.unit}`, `#${row.product_id}`].filter(Boolean).join(" · "));
     stores.set(row.store_id, [row.retailer_name, row.branch_name, row.street, `${row.city}, ${row.state}`].filter(Boolean).join(" · "));
   }
   const entries = (options) => [...options].sort((a, b) => a[1].localeCompare(b[1]));

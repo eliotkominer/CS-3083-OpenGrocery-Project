@@ -44,15 +44,20 @@ export default function ProductCatalog() {
   const { search } = useLocation();
   const searchId = useId();
   const searchField = useRef(null);
-  const { status, data, reload, error } = useApiData("/api/products");
-  const allProducts = data?.products ?? [];
   const term = params.get("search") ?? "";
   const category = params.get("category") ?? "";
   const brand = params.get("brand") ?? "";
-  const query = term.trim().toLowerCase();
-  const matches = allProducts.filter((product) =>
-    (!category || product.category === category) && (!brand || product.brand === brand) &&
-    (!query || [product.name, product.brand, product.category].some((value) => value?.toLowerCase().includes(query))),
+  const query = term.trim();
+  // UC02: the search text goes to the server's parameterized catalog query.
+  // The full catalog supplies the category and brand choices, which then
+  // narrow the server's results.
+  const { data: catalog } = useApiData("/api/products");
+  const { status, data, reload, error } = useApiData(
+    query ? `/api/products?${new URLSearchParams({ search: query })}` : "/api/products",
+  );
+  const allProducts = catalog?.products ?? data?.products ?? [];
+  const matches = (data?.products ?? []).filter((product) =>
+    (!category || product.category === category) && (!brand || product.brand === brand),
   );
 
   useEffect(() => {

@@ -133,6 +133,19 @@ test("Administrator price and product management on disposable PostgreSQL", asyn
     }
   });
 
+  await t.test("price entry refuses observation times in the future", async () => {
+    const { rows: [{ count: before }] } = await pool.query("SELECT count(*) FROM PriceRecord");
+    const { rows: [{ soon }] } = await pool.query(
+      `SELECT to_char(LOCALTIMESTAMP + INTERVAL '1 hour', 'YYYY-MM-DD"T"HH24:MI') AS soon`,
+    );
+    for (const observed_at of [soon, "9999-12-31T23:59"]) {
+      const { error } = await json("/admin/prices", { method: "POST", session: admin, body: { ...priceFields, observed_at } }, 400);
+      assert.equal(error, "Observation time cannot be in the future");
+    }
+    const { rows: [{ count: after }] } = await pool.query("SELECT count(*) FROM PriceRecord");
+    assert.equal(after, before);
+  });
+
   await t.test("zero prices use the default database time and generated ID and attribute the authenticated administrator", async () => {
     const { rows: [{ earliest }] } = await pool.query("SELECT to_json(LOCALTIMESTAMP) AS earliest");
     const record = await submitPrice({ ...priceFields, store_id: 104, price: 0, user_id: alex.userId, price_record_id: 7 });
@@ -160,15 +173,18 @@ test("Administrator price and product management on disposable PostgreSQL", asyn
       [seededProduct],
     );
     const { rows: priorHistory } = await earlierRows();
-    const observed_at = "2040-02-29T03:04:05.123456";
+    // A recent past time with microseconds: newer than every seeded price.
+    const { rows: [{ observed_at }] } = await pool.query(
+      `SELECT to_char(LOCALTIMESTAMP - INTERVAL '1 minute', 'YYYY-MM-DD"T"HH24:MI:SS') || '.123456' AS observed_at`,
+    );
     const newer = await submitPrice({ ...priceFields, observed_at, price: "99999999.99" });
     assert.equal(newer.observed_at, observed_at);
     assert.equal((await latest()).price_record_id, newer.price_record_id);
     assert.equal((await latest()).observed_at, observed_at);
     assert.equal((await latest()).price, "99999999.99");
 
-    const older = await submitPrice({ ...priceFields, observed_at: "2000-01-01T00:00" });
-    assert.equal(older.observed_at, "2000-01-01T00:00:00");
+    const older = await submitPrice({ ...priceFields, observed_at: "2024-02-29T00:00" });
+    assert.equal(older.observed_at, "2024-02-29T00:00:00");
     assert.equal((await latest()).price_record_id, newer.price_record_id);
 
     const tied = await submitPrice({ ...priceFields, observed_at, price: "9.32" });

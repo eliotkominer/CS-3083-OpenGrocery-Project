@@ -7,6 +7,7 @@ import Notice from "../../components/Notice.jsx";
 import { LIST_ACCESS_MESSAGES } from "./accessMessages.js";
 import formatQuantity from "./formatQuantity.js";
 import "./ShoppingLists.css";
+import useCustomerActions from "./useCustomerActions.js";
 
 function RenameForm({ currentName, onRename, onCancel }) {
   const inputId = useId();
@@ -188,6 +189,7 @@ function ListEditor({ listId }) {
   const navigate = useNavigate();
   const { status, data, error, setData } = useApiData(`/api/lists/${encodeURIComponent(listId)}`);
   const [notice, setNotice] = useState(null);
+  const { reportFailure, reportSuccess } = useCustomerActions();
   const [renaming, setRenaming] = useState(false);
   const renameButton = useRef(null);
   const listName = data?.list.name;
@@ -207,9 +209,13 @@ function ListEditor({ listId }) {
       if (text) {
         setNotice({ kind: "success", text });
       }
+      reportSuccess();
       return result ?? true;
     } catch (requestError) {
-      if (requestError.name !== "AbortError") setNotice({ kind: "error", text: requestError.message });
+      if (requestError.name !== "AbortError") {
+        setNotice({ kind: "error", text: requestError.message });
+        reportFailure(requestError.message);
+      }
       return null;
     }
   }
@@ -254,7 +260,9 @@ function ListEditor({ listId }) {
     if (result) {
       setData((current) => ({
         ...current,
-        items: [...current.items, result.item].sort((a, b) => a.name.localeCompare(b.name)),
+        // Match the server's order: name, then product ID.
+        items: [...current.items, result.item]
+          .sort((a, b) => a.name.localeCompare(b.name) || a.product_id - b.product_id),
       }));
     }
     return Boolean(result);

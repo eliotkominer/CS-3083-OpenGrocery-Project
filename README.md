@@ -4,7 +4,7 @@ OpenGrocery is a two-person grocery price comparison project for NYU Tandon's **
 
 ## Project status
 
-The team submitted the ER design in Part 1 and the relational design, PostgreSQL scripts, and sample queries in Part 2. Part 3, the web application, is in progress and due December 8, 2026. The prices and stores in the seed are fictional.
+The team submitted the ER design in Part 1 and the relational design, PostgreSQL scripts, and sample queries in Part 2. Part 3, the web application, is complete and due December 8, 2026. The prices and stores in the seed are fictional.
 
 The application supports public product search, price comparison, store lookup, and price history for a package at an individual branch. Customers can manage private shopping lists and compare basket totals. The administrator workspace includes product and store inventories, price entry and inspection, and reports. The browser restores sign-in state from the API and PostgreSQL-backed session. See the [implementation agreement](docs/part3-implementation-plan.md) and [redesign plan](docs/redesign-plan.md).
 

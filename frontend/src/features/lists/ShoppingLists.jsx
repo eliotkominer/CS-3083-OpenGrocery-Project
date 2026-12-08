@@ -7,6 +7,7 @@ import Notice from "../../components/Notice.jsx";
 import { LIST_ACCESS_MESSAGES } from "./accessMessages.js";
 import formatQuantity from "./formatQuantity.js";
 import "./ShoppingLists.css";
+import useCustomerActions from "./useCustomerActions.js";
 
 function CreateListForm({ onCreate, focus }) {
   const inputId = useId();
@@ -73,6 +74,7 @@ function ListCards({ lists }) {
 
 export default function ShoppingLists() {
   const { request, user } = useAuth();
+  const { reportFailure, reportSuccess } = useCustomerActions();
   const location = useLocation();
   const navigate = useNavigate();
   const [notice, setNotice] = useState(location.state?.userId === user.user_id ? location.state.notice : null);
@@ -86,7 +88,7 @@ export default function ShoppingLists() {
   // shown once; clear it from history so a refresh does not repeat it.
   useEffect(() => {
     if (location.state?.notice) {
-      navigate(location.pathname, { replace: true, state: null });
+      navigate(location.pathname + location.search, { replace: true, state: null });
     }
   }, [location, navigate]);
 
@@ -95,9 +97,13 @@ export default function ShoppingLists() {
       const { list } = await request("/api/lists", { method: "POST", body: { name } });
       setData((current) => ({ lists: [list, ...current.lists] }));
       setNotice({ kind: "success", text: `Created "${list.name}".` });
+      reportSuccess();
       return true;
     } catch (createError) {
-      if (createError.name !== "AbortError") setNotice({ kind: "error", text: createError.message });
+      if (createError.name !== "AbortError") {
+        setNotice({ kind: "error", text: createError.message });
+        reportFailure(createError.message);
+      }
       return false;
     }
   }
