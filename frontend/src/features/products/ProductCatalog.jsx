@@ -44,16 +44,16 @@ export default function ProductCatalog() {
   const { search } = useLocation();
   const searchId = useId();
   const searchField = useRef(null);
-  const { status, data, reload, error } = useApiData("/api/products");
-  const allProducts = data?.products ?? [];
   const term = params.get("search") ?? "";
   const category = params.get("category") ?? "";
   const brand = params.get("brand") ?? "";
-  const query = term.trim().toLowerCase();
-  const matches = allProducts.filter((product) =>
-    (!category || product.category === category) && (!brand || product.brand === brand) &&
-    (!query || [product.name, product.brand, product.category].some((value) => value?.toLowerCase().includes(query))),
-  );
+  const query = term.trim();
+  // UC02: the search text goes to the server's parameterized catalog query.
+  // The full catalog supplies the category and brand choices, which then
+  // narrow the server's results.
+  const { data: catalog } = useApiData("/api/products");
+  const allProducts = catalog?.products ?? [];
+  const resultsPath = query ? `/api/products?${new URLSearchParams({ search: query })}` : "/api/products";
 
   useEffect(() => {
     document.title = "OpenGrocery | Products";
@@ -87,6 +87,22 @@ export default function ProductCatalog() {
           <button type="button" onClick={() => { setParams({}); searchField.current?.focus(); }}>Clear filters</button>
         )}
       </search>
+      {/* Keyed by the request, so a new search shows "Loading" rather than the
+          previous query's results until its own response arrives. */}
+      <CatalogResults key={resultsPath} path={resultsPath} category={category} brand={brand}
+        filtering={filtering} search={search} />
+    </section>
+  );
+}
+
+function CatalogResults({ path, category, brand, filtering, search }) {
+  const { status, data, reload, error } = useApiData(path);
+  const matches = (data?.products ?? []).filter((product) =>
+    (!category || product.category === category) && (!brand || product.brand === brand),
+  );
+
+  return (
+    <>
       {status === "loading" && <p role="status">Loading products…</p>}
       {status === "error" && (
         <div className="retry-state">
@@ -108,6 +124,6 @@ export default function ProductCatalog() {
           )}
         </>
       )}
-    </section>
+    </>
   );
 }

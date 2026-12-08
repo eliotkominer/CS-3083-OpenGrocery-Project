@@ -72,18 +72,26 @@ router.post("/", async (req, res) => {
     return res.status(400).json({ error: "Use a valid observation date and time without a time zone" });
   }
 
-  // Use the column default in the same INSERT when the observation time is omitted.
-  const timestamp = observedAt === undefined ? "DEFAULT" : "$5";
+  // Without a time, the column default records the current database time.
+  // With one, the same INSERT refuses a time in the future: comparisons use
+  // each store's latest price, so a mistyped year would otherwise hide every
+  // later observation. A few minutes of grace absorbs clock differences.
   const parameters = [productId, storeId, req.user.user_id, price];
+  const source = observedAt === undefined
+    ? "VALUES ($1, $2, $3, $4, DEFAULT)"
+    : "SELECT $1, $2, $3, $4, $5::timestamp WHERE $5::timestamp <= LOCALTIMESTAMP + INTERVAL '5 minutes'";
   if (observedAt !== undefined) parameters.push(observedAt);
 
   try {
     const { rows } = await pool.query(`
       INSERT INTO PriceRecord (product_id, store_id, user_id, price, observed_at)
-      VALUES ($1, $2, $3, $4, ${timestamp})
+      ${source}
       RETURNING price_record_id, product_id, store_id, user_id, price,
         to_json(observed_at) AS observed_at;
     `, parameters);
+    if (rows.length === 0) {
+      return res.status(400).json({ error: "Observation time cannot be in the future" });
+    }
     res.status(201).json(rows[0]);
   } catch (error) {
     if (error.code === "23503" && error.constraint === "pricerecord_product_id_fkey") {

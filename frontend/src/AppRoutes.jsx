@@ -10,6 +10,7 @@ import AdminPrices from "./features/admin/AdminPrices.jsx";
 import AdminProducts from "./features/admin/AdminProducts.jsx";
 import AdminReports from "./features/admin/AdminReports.jsx";
 import { useAdminActionState } from "./features/admin/useAdminActionNotice.js";
+import { useCustomerActionState } from "./features/lists/useCustomerActions.js";
 import ManageStores from "./features/admin/ManageStores.jsx";
 import StoreLookup from "./features/stores/StoreLookup.jsx";
 import StoreDetail from "./features/stores/StoreDetail.jsx";
@@ -34,6 +35,7 @@ function PageNotFound() {
 export default function AppRoutes() {
   const { pathname } = useLocation();
   const adminActions = useAdminActionState();
+  const customerActions = useCustomerActionState();
   const previousPath = useRef(pathname);
   const page = useRef(null);
 
@@ -57,10 +59,12 @@ export default function AppRoutes() {
         <Route path="/register" element={<AuthPage key="register" mode="register" />} />
         <Route path="/login" element={<AuthPage key="login" mode="login" />} />
         <Route element={<RequireRole role="customer" />}>
-          <Route path="/customer" element={<AccountHome />} />
-          <Route path="/lists" element={<ShoppingLists />} />
-          <Route path="/lists/:listId" element={<ShoppingListDetail />} />
-          <Route path="/lists/:listId/compare" element={<ListComparison />} />
+          <Route element={<Outlet context={customerActions} />}>
+            <Route path="/customer" element={<AccountHome />} />
+            <Route path="/lists" element={<ShoppingLists />} />
+            <Route path="/lists/:listId" element={<ShoppingListDetail />} />
+            <Route path="/lists/:listId/compare" element={<ListComparison />} />
+          </Route>
         </Route>
         <Route element={<RequireRole role="admin" />}>
           <Route element={<Outlet context={adminActions} />}>

@@ -72,18 +72,18 @@
 | [project-context.md](project-context.md) | Historical design, SQL baseline, course requirements, and open decisions |
 | [use-cases.md](use-cases.md) | Agreed grocery use cases with owners, status, and Part 2 query cross-reference |
 | [work-plan.md](work-plan.md) | Agreed split, owners, reviewers, and dates through December 8 |
-| [contribution-summary.md](contribution-summary.md) | Workstream ownership, contribution evidence, and assistance disclosure |
-| [progress-report.md](progress-report.md) | Internal worksheet for gathering evidence before the mandatory report |
+| [contribution-summary.md](contribution-summary.md) | Final workstream ownership and contribution evidence |
+| [progress-report.md](progress-report.md) | Historical worksheet used to gather evidence for the mandatory progress report |
 | [use-case-report.md](use-case-report.md) | Each implemented use case with its checks and the exact SQL it executes |
-| [evaluation.md](evaluation.md) | Acceptance checks, executed results, integrated verification, and outstanding checks |
-| [redesign-plan.md](redesign-plan.md) | Approved redesign phases, scope, and acceptance criteria |
+| [evaluation.md](evaluation.md) | Acceptance checks, executed results, and final verification |
+| [redesign-plan.md](redesign-plan.md) | Approved redesign phases, scope, and acceptance criteria (shipped in PR #10) |
 | [design-system.md](design-system.md) | Approved theme, typography, controls and responsive layouts |
 | [part3-implementation-plan.md](part3-implementation-plan.md) | Agreed Part 3 scope, ownership, API routes, shared decisions, milestones, and stretch goals |
 | [shared-technical-contract.md](shared-technical-contract.md) | Session and authentication behavior, migration order, and administrator API contracts |
 | [file-inventory.md](file-inventory.md) | This index and the reference-file locations |
 | [evidence/lists-index.png](evidence/lists-index.png), [list-401-detail.png](evidence/list-401-detail.png), [list-invalid-id.png](evidence/list-invalid-id.png), [list-not-found.png](evidence/list-not-found.png) | Historical shopping-list evidence |
 
-Scripts `01`–`03` are the submitted SQL. The final private database backup and independent restore remain pending.
+Scripts `01`–`03` are the submitted SQL. The final private database backup and its independent restore check are described in the [README](../README.md#back-up-and-restore-the-final-database).
 
 ## External course references
 

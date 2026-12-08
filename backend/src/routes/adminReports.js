@@ -1,5 +1,5 @@
 import express from "express";
-import pool from "../db/pool.js";
+import withReadSnapshot from "../db/snapshot.js";
 import { requireRole } from "../middleware/auth.js";
 import { parseDate } from "../validation.js";
 
@@ -40,8 +40,9 @@ router.get("/", async (req, res) => {
   }
 
   const [totals, storesByRetailer, productsByCategory, currentPrices, monthly] =
-    await Promise.all([
-      pool.query(`
+    // One read snapshot, so the totals always agree with the breakdowns.
+    await withReadSnapshot((client) => Promise.all([
+      client.query(`
         SELECT
           (SELECT COUNT(*) FROM Retailer)::int AS retailers,
           (SELECT COUNT(*) FROM Store)::int AS stores,
@@ -50,7 +51,7 @@ router.get("/", async (req, res) => {
           (SELECT COUNT(*) FROM ShoppingList)::int AS shopping_lists,
           (SELECT COUNT(*) FROM PriceRecord)::int AS price_records;
       `),
-      pool.query(`
+      client.query(`
         SELECT retailer.retailer_id, retailer.name AS retailer_name,
           COUNT(store.store_id)::int AS store_count
         FROM Retailer AS retailer
@@ -58,13 +59,13 @@ router.get("/", async (req, res) => {
         GROUP BY retailer.retailer_id, retailer.name
         ORDER BY store_count DESC, retailer.name;
       `),
-      pool.query(`
+      client.query(`
         SELECT category, COUNT(*)::int AS product_count
         FROM Product
         GROUP BY category
         ORDER BY product_count DESC, category;
       `),
-      pool.query(`
+      client.query(`
         WITH ranked_prices AS (
           SELECT store_id, product_id, price,
             ROW_NUMBER() OVER (
@@ -85,7 +86,7 @@ router.get("/", async (req, res) => {
         GROUP BY product.product_id
         ORDER BY product.name, product.product_id;
       `),
-      pool.query(
+      client.query(
         `
           SELECT to_char(date_trunc('month', observed_at), 'YYYY-MM') AS month,
             COUNT(*)::int AS observation_count
@@ -97,7 +98,7 @@ router.get("/", async (req, res) => {
         `,
         [range.from, range.to],
       ),
-    ]);
+    ]));
 
   res.json({
     totals: totals.rows[0],

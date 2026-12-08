@@ -68,6 +68,10 @@ router.post("/", async (req, res) => {
         error: "That product is already on this list. Change its quantity instead.",
       });
     }
+    // The list can be deleted between the ownership check and the insert.
+    if (error.code === "23503" && error.constraint === "shoppinglistitem_list_id_fkey") {
+      return res.status(404).json({ error: "Shopping list not found" });
+    }
     if (error.code === "23503") {
       return res.status(404).json({ error: "Product not found" });
     }

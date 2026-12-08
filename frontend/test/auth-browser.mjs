@@ -155,6 +155,28 @@ try {
     }
   });
 
+  await check("a new product search never shows the previous query's results while it loads", async () => {
+    await page.goto(origin + "/products?search=banana");
+    await visible(page.getByRole("heading", { name: "Bananas", exact: true }));
+    const papaya = (url) => url.pathname === "/api/products" && url.searchParams.get("search") === "papaya";
+    const requested = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    pendingDeletes.push(release);
+    await page.route(papaya, async (route) => {
+      requested.resolve();
+      await release.promise;
+      await route.continue().catch(() => {});
+    });
+    await page.getByRole("searchbox", { name: "Search products" }).fill("papaya");
+    await requested.promise;
+    await visible(main(page).getByText("Loading products…"));
+    await hidden(page.getByRole("heading", { name: "Bananas", exact: true }));
+    release.resolve();
+    await visible(page.getByRole("heading", { name: "Papaya", exact: true }));
+    await hidden(page.getByRole("heading", { name: "Bananas", exact: true }));
+    await page.unroute(papaya);
+  });
+
   const signupContext = await browser.newContext({ viewport: { width: 360, height: 780 }, colorScheme: "light" });
   const signup = observe(await signupContext.newPage());
 
@@ -515,6 +537,55 @@ try {
     await visible(page.locator('a[href="/lists/402"]'));
     await hidden(page.getByText(lateList));
     await hidden(page.locator('a[href="/lists/401"]'));
+  });
+
+  await check("customer Home shows a failed list action only in the session that made it", async () => {
+    const items = "**/api/lists/402/items";
+    const addFirstProduct = async () => {
+      const product = main(page).getByRole("combobox", { name: "Product" });
+      await product.locator("option").nth(1).waitFor({ state: "attached" });
+      await product.selectOption({ index: 1 });
+      await main(page).getByRole("button", { name: "Add to list", exact: true }).click();
+    };
+    const home = () => page.getByRole("link", { name: "Home", exact: true }).first().click();
+
+    await navLink(page, "Shopping lists").click();
+    await page.locator('a[href="/lists/402"]').click();
+    await page.route(items, (route) => route.request().method() === "POST"
+      ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Simulated item failure" }) })
+      : route.continue());
+    await addFirstProduct();
+    await visible(main(page).getByText("Simulated item failure").first());
+    await home();
+    await visible(heading(page, "Welcome, " + jordan.name));
+    await visible(main(page).getByText("Your last action failed: Simulated item failure"));
+    await page.unroute(items);
+
+    const requested = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const delivered = Promise.withResolvers();
+    pendingDeletes.push(release);
+    await page.route(items, async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      requested.resolve();
+      await release.promise;
+      await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Late item failure" }) }).catch(() => {});
+      delivered.resolve();
+    });
+    await navLink(page, "Shopping lists").click();
+    await page.locator('a[href="/lists/402"]').click();
+    await addFirstProduct();
+    await requested.promise;
+    await logout(page);
+    await navLink(page, "Log in").click();
+    await signIn(page, jordan);
+    await path(page, "/customer");
+    release.resolve();
+    await delivered.promise;
+    await page.unroute(items);
+    await visible(heading(page, "Welcome, " + jordan.name));
+    await hidden(page.getByText(/last action failed/i));
+    await hidden(page.getByText("Late item failure"));
   });
 
   await check("tabs sharing a cookie revalidate on sign-out and account change", async () => {

@@ -4,7 +4,7 @@ OpenGrocery is a two-person grocery price comparison project for NYU Tandon's **
 
 ## Project status
 
-The team submitted the ER design in Part 1 and the relational design, PostgreSQL scripts, and sample queries in Part 2. Part 3, the web application, is in progress and due December 8, 2026. The prices and stores in the seed are fictional.
+The team submitted the ER design in Part 1 and the relational design, PostgreSQL scripts, and sample queries in Part 2. Part 3, the web application, is complete and due December 8, 2026. The prices and stores in the seed are fictional.
 
 The application supports public product search, price comparison, store lookup, and price history for a package at an individual branch. Customers can manage private shopping lists and compare basket totals. The administrator workspace includes product and store inventories, price entry and inspection, and reports. The browser restores sign-in state from the API and PostgreSQL-backed session. See the [implementation agreement](docs/part3-implementation-plan.md) and [redesign plan](docs/redesign-plan.md).
 
@@ -23,6 +23,8 @@ The stack is React with JavaScript, HTML, and CSS in the browser, an Express API
 | [Use cases](docs/use-cases.md)                                                | Agreed features and their connections to the Part 2 queries          |
 | [Work plan](docs/work-plan.md) and [progress report](docs/progress-report.md) | Agreed split and dates, and the November checkpoint evidence sheet     |
 | [Evaluation](docs/evaluation.md) and [file inventory](docs/file-inventory.md) | Checks to run before the demo and an index of project files            |
+| [Use-case report](docs/use-case-report.md)                                    | The SQL each use case runs, its inputs, access checks, and results     |
+| [Contribution summary](docs/contribution-summary.md)                          | Who built what                                                         |
 
 ## Local setup
 
@@ -94,6 +96,37 @@ snapshot_store_references > "$migration_prefix.after" &&
 cmp "$migration_prefix.before" "$migration_prefix.after"
 ```
 
+### Back up and restore the final database
+
+The submitted backup is a plain SQL file with the structure and data of the final database. It leaves out stored login sessions. Ownership and privileges are omitted so it restores under any role. Backups stay in the ignored `backups/` directory, because they include the demonstration accounts' password hashes; hand the file in with the submission rather than committing it.
+
+Create each backup as a new file that only your user can read. `umask 077` makes `pg_dump` create the file with mode `0600`, and the `-e` check refuses to reuse an existing file, which would keep its old permissions:
+
+```sh
+mkdir -p backups
+backup="backups/opengrocery-final-$(date +%Y%m%dT%H%M%S).sql"
+if [ -e "$backup" ]; then echo "$backup already exists" >&2; else
+  (umask 077 && pg_dump --no-owner --no-privileges --exclude-table-data=session \
+    -d opengrocery_dev -f "$backup")
+fi
+```
+
+To restore it, create an empty database and load the file, stopping at the first error:
+
+```sh
+createdb opengrocery_restore
+psql -X -v ON_ERROR_STOP=1 -d opengrocery_restore -f backups/opengrocery-final-YYYYMMDD.sql
+```
+
+To run the application on the restored database:
+
+1. Install both packages as in [Local setup](#local-setup).
+2. Copy `backend/.env.example` to `backend/.env`. Set `PGDATABASE=opengrocery_restore`, plus the host, port, user and password of the role that owns the restored database. Set `SESSION_SECRET` to a long random string.
+3. Start the backend and frontend as in [Local setup](#local-setup). The restore already contains the empty `session` table and every migration through `08`, so do not run the migration files or the provisioning script again.
+4. Sign in with the demonstration accounts: customers `alex@example.invalid` and `jordan@example.invalid`, and administrator `admin@example.invalid`. The backup keeps their password hashes, so their passwords are the ones the team shares privately with the submission. They are never stored in the repository. New customers can also register from the app.
+
+The December 8 backup was restored this way into a separate PostgreSQL cluster. Every table's row count, the price rows, and the index and constraint counts matched the source: 3 retailers, 4 stores, 12 products, 4 users, 3 lists with 10 items, 37 price observations, 11 indexes and 53 constraints. The application then ran on the restored copy: a demonstration customer logged in, created a list that received the next generated ID, and loaded price comparisons.
+
 ### Verify authentication and administrator management
 
 From the repository root, run `bash backend/test/run-isolated-auth.sh` with Node.js 26, PostgreSQL 16 tools, OpenSSL, both packages installed, and the private demo file in place. The harness checks test isolation, creates a disposable PostgreSQL cluster, applies migrations through `08`, runs Q01–Q18, and runs the authentication, store, branch price history, and administrator API suites. Set `DEMO_ENV_FILE` to an absolute path to use a different private demo file.
@@ -116,7 +149,7 @@ The browser option runs the authentication, administrator, and stores Chromium s
 3. Log out. Sign in as Alex or Jordan using the private demo credentials to view existing lists and compare store totals. Use separate browser profiles to demonstrate independent sessions and cross-owner access controls.
 4. Sign in as Morgan to open the administrator home and **Reports**. Refresh to demonstrate session restoration. **Log out** returns to the public catalog.
 
-The [browser route table](docs/shared-technical-contract.md#10-browser-authentication) lists access requirements. From the repository root, run `node --test --test-isolation=none frontend/test/auth-rules.test.js` for the redirect and password-boundary checks.
+The [browser route table](docs/shared-technical-contract.md#10-browser-authentication) lists access requirements. From the repository root, run `node --test --test-isolation=none frontend/test/auth-rules.test.js frontend/test/customer-actions.test.js` for the redirect, password-boundary, and customer Home session checks.
 
 ### Demonstrate administrator management
 

@@ -122,7 +122,7 @@ These routes require a signed-in administrator. The centralized CSRF check appli
 | `POST /api/admin/products` | Send `name`, optional `brand` and `variant`, `package_size`, `unit`, and `category`. Returns `201` and the product row with its generated `product_id`. |
 | `PATCH /api/admin/products/:productId` | Send any changed product fields. Omitted fields keep their values. `null` or blank text clears `brand` and `variant`. Returns `200` and the updated row with the same `product_id`. |
 
-Price may be zero. Package size must be positive. Explicit `observed_at` uses `YYYY-MM-DDTHH:MM` with optional seconds and up to six fractional digits. It represents a wall-clock time in the database's configured time zone. PostgreSQL stores it as `TIMESTAMP WITHOUT TIME ZONE`. Omit the field to use the column default. The API returns the stored wall-clock value without an offset.
+Price may be zero. Package size must be positive. Explicit `observed_at` uses `YYYY-MM-DDTHH:MM` with optional seconds and up to six fractional digits. It represents a wall-clock time in the database's configured time zone. PostgreSQL stores it as `TIMESTAMP WITHOUT TIME ZONE`. A time more than five minutes after the current database time is refused with `400`, because comparisons use the latest observation and a future one would hide every later price. Omit the field to use the column default. The API returns the stored wall-clock value without an offset.
 
 Product edits correct catalog data about an existing package. Create a product for a materially different package to preserve the meaning of the old price history and shopping-list references. The browser reloads `GET /api/products` after a product write and refreshes inspection after a price write.
 

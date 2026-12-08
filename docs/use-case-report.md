@@ -42,11 +42,11 @@ ORDER BY product_id;
 
 ## UC02 · Public product search
 
-The same catalog query binds the trimmed `search` query parameter to `$1`. It matches names, brands, and categories case-insensitively. `strpos` treats quotes, percent signs, and underscores as data. Multiple search values or an embedded NUL return `400`. An unmatched search returns an empty product array.
+The same catalog query binds the trimmed `search` query parameter to `$1`. It matches names, brands, and categories case-insensitively. `strpos` treats quotes, percent signs, and underscores as data. Multiple search values or an embedded NUL return `400`. An unmatched search returns an empty product array. The catalog page sends the typed text to this query. Its category and brand choices then narrow the server's results in the browser.
 
 ## UC03 · Public comparison for one product
 
-The catalog links to `/products/:productId`, which requests `GET /api/products/:productId/prices`. A malformed or out-of-range signed PostgreSQL integer returns `400`. The handler binds the requested ID to `$1`.
+The catalog links to `/products/:productId`, which requests `GET /api/products/:productId/prices`. An ID that is not a positive PostgreSQL integer returns `400`, as on every other route. The handler binds the requested ID to `$1`.
 
 ```sql
 WITH ranked_prices AS (
@@ -329,6 +329,8 @@ WHERE list_id = $1 AND user_id = $2;
 | Jordan renames or deletes Alex's list | `404`, list unchanged |
 | Delete a list with items | `204`; its items are gone too |
 
+If a list action fails, the list page shows the error, and customer Home shows it as the last failed action until a later list action succeeds. It is not shown to a different account.
+
 ## UC09 · Customer adds, updates, and removes list items
 
 - **Entry point:** `/lists/:listId` — "Add a product" form, quantity field with "Save", and "Remove" on each row
@@ -466,11 +468,21 @@ The form and the UC13 product list reuse the [UC01 catalog query](#uc01--public-
 
 The branch selector calls the public `GET /api/stores` endpoint with no filters. It uses the store ID as the submitted value and the retailer, branch name when present, and address as the label. The request executes [UC04's store-list query](#uc04--public-store-lookup) with an empty search string and null retailer, city, and state parameters.
 
-The insert binds `$1` to the product ID, `$2` to the store ID, `$3` to the authenticated user ID, and `$4` to the validated price as decimal text. When there is an explicit observation date, `$5` is its offset-free timestamp. Otherwise the same insert uses `DEFAULT` in place of `$5` and binds four values.
+The insert binds `$1` to the product ID, `$2` to the store ID, `$3` to the authenticated user ID, and `$4` to the validated price as decimal text. When the observation date is omitted, the insert uses `DEFAULT` for `observed_at` and binds four values:
 
 ```sql
 INSERT INTO PriceRecord (product_id, store_id, user_id, price, observed_at)
-VALUES ($1, $2, $3, $4, $5)
+VALUES ($1, $2, $3, $4, DEFAULT)
+RETURNING price_record_id, product_id, store_id, user_id, price,
+  to_json(observed_at) AS observed_at;
+```
+
+With an explicit date, `$5` is its offset-free timestamp. The same statement inserts nothing when that time is more than five minutes after the database's current time, and the API then returns `400`. Comparisons use each store's latest observation, so a mistyped future year would otherwise hide every later price.
+
+```sql
+INSERT INTO PriceRecord (product_id, store_id, user_id, price, observed_at)
+SELECT $1, $2, $3, $4, $5::timestamp
+WHERE $5::timestamp <= LOCALTIMESTAMP + INTERVAL '5 minutes'
 RETURNING price_record_id, product_id, store_id, user_id, price,
   to_json(observed_at) AS observed_at;
 ```
@@ -481,6 +493,7 @@ PostgreSQL generates the key and checks the product and store foreign keys as pa
 | --- | --- |
 | Morgan records a zero price with the observation time omitted | `201`, a generated record ID, `0.00`, Morgan's attribution, and a time within the database's request window |
 | Explicit time with microseconds, then an older time and a tied time | All three observations remain inspectable. The older one leaves the current public price in place. At equal times the greater record ID wins. |
+| Observation time an hour ahead, or `9999-12-31T23:59` | `400` "Observation time cannot be in the future"; no row is inserted |
 | Negative, overflow, excess precision, invalid date, malformed JSON, or invalid ID | `400`. The API rejected numeric literals whose extra digits would disappear during ordinary JSON number conversion. |
 | Product or branch ID no longer exists | `404` with the corresponding missing reference. Chromium showed a missing store error on the form and on the administrator home. |
 | Signed out, customer role, missing or wrong CSRF token | `401` for anonymous access and `403` for the role and token checks. A supplied submitter or record ID has no effect. |
@@ -708,3 +721,41 @@ ORDER BY 1;
 | From 2026-12-01 | No observations in range; chart says so |
 | From 2026-02-30, or from after to | `400` with an explanation |
 | Customer opens the page | `403` "Reports are available to administrator accounts only." |
+
+## Stretch goal · Price history for a product at one branch
+
+A store's detail page and each product comparison link to `/stores/:storeId/products/:productId`, which requests the public `GET /api/stores/:storeId/products/:productId`. Malformed IDs return `400`. The handler binds the store ID to `$1` and the product ID to `$2`. One statement reads the branch, the package, every observation in time order, the latest observation, and the count, lowest and highest price from the same snapshot. A missing store or product returns `404`.
+
+```sql
+WITH observations AS (
+  SELECT price_record_id, observed_at, price,
+    json_build_object('price_record_id', price_record_id, 'observed_at', observed_at, 'price', price::text) AS entry
+  FROM PriceRecord
+  WHERE store_id = $1 AND product_id = $2
+)
+SELECT
+  (SELECT row_to_json(branch)
+    FROM (SELECT store.store_id, store.retailer_id, retailer.name AS retailer_name,
+            store.branch_name, store.street, store.city, store.state, store.zip_code,
+            store.latitude::text AS latitude, store.longitude::text AS longitude
+          FROM Store AS store
+          JOIN Retailer AS retailer ON retailer.retailer_id = store.retailer_id
+          WHERE store.store_id = $1) AS branch) AS store,
+  (SELECT row_to_json(package)
+    FROM (SELECT product_id, name, brand, variant, package_size::text AS package_size, unit, category
+          FROM Product WHERE product_id = $2) AS package) AS product,
+  COALESCE(json_agg(entry ORDER BY observed_at ASC, price_record_id ASC), '[]'::json) AS observations,
+  (SELECT entry FROM observations ORDER BY observed_at DESC, price_record_id DESC LIMIT 1) AS latest,
+  json_build_object('count', count(*)::int, 'lowest', min(price)::text, 'highest', max(price)::text) AS stats
+FROM observations;
+```
+
+The latest observation uses the same `observed_at DESC, price_record_id DESC` order as every other comparison. A branch with no observations of the package returns an empty history and a count of zero.
+
+| Executed case | Result |
+| --- | --- |
+| Walmart (101), Bananas (202) | Two observations in time order; latest $0.55; lowest $0.55, highest $0.59 |
+| A branch with one observation, or two at the same time and price | The chart shows a single point; no invalid chart values |
+| A branch with no observations of the package | "No recorded prices for this package at this store." |
+| Unknown store or product; store ID `abc` | `404` "Store not found" or "Product not found"; `400` "Invalid store ID" |
+

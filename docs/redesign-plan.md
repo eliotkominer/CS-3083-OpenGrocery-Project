@@ -1,6 +1,6 @@
 # OpenGrocery redesign plan
 
-Approved December 7, 2026. This engineering plan records the agreed sequence and acceptance criteria. The local `HANDOVER.md` records development status. Design decisions are in the [design system](design-system.md). Verification results are in [evaluation.md](evaluation.md).
+Approved December 7, 2026. This engineering plan records the agreed sequence and acceptance criteria. All five phases shipped in PR #10 on December 8. Design decisions are in the [design system](design-system.md). Verification results are in [evaluation.md](evaluation.md).
 
 ## Objective and release boundary
 
@@ -27,8 +27,8 @@ Preserve UC01–UC15 and their verified baseline. The integrated application rem
 
 ## Verification and handoff
 
-- Finish one phase with passing checks before the next begins. Review actual Chromium renders at 320px, 393 × 852, 768px, 1280px, and 1440px in both appearances for the relevant pages. Inspect keyboard movement and focus, loading and errors, and compare the first screen with the audit. Retain the location of reviewed screenshots in the local handover.
+- Finish one phase with passing checks before the next begins. Review actual Chromium renders at 320px, 393 × 852, 768px, 1280px, and 1440px in both appearances for the relevant pages. Inspect keyboard movement and focus, loading and errors, and compare the first screen with the audit. Keep the reviewed screenshots locally.
 - Run the original isolated PostgreSQL and Chromium regressions with their behavioral assertions intact. Update locators when navigation or labels intentionally move. Add targeted checks for URL filters, visible comparison data, editor focus, account and pending-save boundaries, and history chronology/navigation. Use a disposable instance for all data writes during verification.
-- Run frontend lint, production build, and policy tests. Document commands, expected results, actual results, and coverage limitations. Do a final independent restore and team demo rehearsal on the chosen hand-in baseline.
+- Run frontend lint, production build, and policy tests. Document commands, expected results, actual results, and coverage limitations. Do a final independent restore and team demo rehearsal on the chosen hand-in baseline. The restore is described in the [README](../README.md#back-up-and-restore-the-final-database). Demo rehearsal remains to be done.
 
 
