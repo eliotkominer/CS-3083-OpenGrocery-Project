@@ -38,7 +38,3 @@ _Draft of December 6, 2026. Teammate review and final submission preparation rem
 - Agreed schema changes before applying them: Eliot wrote migrations `04` and `08` (the latter at Alp's request in the PR #8 review), and Alp wrote `05`–`07`.
 - Each person documents the SQL for their own features in the [use-case report](use-case-report.md).
 - Integrated verification is recorded with observed results in the [evaluation](evaluation.md#integrated-verification). Demo rehearsal on both computers is pending.
-
-## AI assistance
-
-The project maintainer reported instructor permission for AI-assisted implementation and confirmed manual visual acceptance of the frozen redesign. AI assistance supported the redesign implementation, including the shared interface and branch price history, and supported test updates, integration verification, and documentation. Earlier administrator save-navigation work also used AI assistance. [Redesign scope](redesign-plan.md) · [Verification record](evaluation.md)
