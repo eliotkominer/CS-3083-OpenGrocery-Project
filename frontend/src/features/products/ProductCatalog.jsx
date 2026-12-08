@@ -52,13 +52,8 @@ export default function ProductCatalog() {
   // The full catalog supplies the category and brand choices, which then
   // narrow the server's results.
   const { data: catalog } = useApiData("/api/products");
-  const { status, data, reload, error } = useApiData(
-    query ? `/api/products?${new URLSearchParams({ search: query })}` : "/api/products",
-  );
-  const allProducts = catalog?.products ?? data?.products ?? [];
-  const matches = (data?.products ?? []).filter((product) =>
-    (!category || product.category === category) && (!brand || product.brand === brand),
-  );
+  const allProducts = catalog?.products ?? [];
+  const resultsPath = query ? `/api/products?${new URLSearchParams({ search: query })}` : "/api/products";
 
   useEffect(() => {
     document.title = "OpenGrocery | Products";
@@ -92,6 +87,22 @@ export default function ProductCatalog() {
           <button type="button" onClick={() => { setParams({}); searchField.current?.focus(); }}>Clear filters</button>
         )}
       </search>
+      {/* Keyed by the request, so a new search shows "Loading" rather than the
+          previous query's results until its own response arrives. */}
+      <CatalogResults key={resultsPath} path={resultsPath} category={category} brand={brand}
+        filtering={filtering} search={search} />
+    </section>
+  );
+}
+
+function CatalogResults({ path, category, brand, filtering, search }) {
+  const { status, data, reload, error } = useApiData(path);
+  const matches = (data?.products ?? []).filter((product) =>
+    (!category || product.category === category) && (!brand || product.brand === brand),
+  );
+
+  return (
+    <>
       {status === "loading" && <p role="status">Loading products…</p>}
       {status === "error" && (
         <div className="retry-state">
@@ -113,6 +124,6 @@ export default function ProductCatalog() {
           )}
         </>
       )}
-    </section>
+    </>
   );
 }

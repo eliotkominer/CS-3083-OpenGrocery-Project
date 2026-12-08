@@ -39,10 +39,11 @@ export function parseRequiredText(value, maxLength) {
 }
 
 // True when the text shows at least one character: spaces, separators,
-// control characters and invisible format characters (such as a zero-width
-// space) alone do not make a name.
+// control characters, format characters (such as a zero-width space) and
+// other default-ignorable characters (such as a Hangul filler or a
+// variation selector) alone do not make a name.
 function hasVisibleText(text) {
-  return /[^\s\p{Z}\p{Cc}\p{Cf}]/u.test(text);
+  return /[^\s\p{Z}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(text);
 }
 
 export function parseEmail(value) {

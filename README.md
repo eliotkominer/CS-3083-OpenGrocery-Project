@@ -100,10 +100,15 @@ cmp "$migration_prefix.before" "$migration_prefix.after"
 
 The submitted backup is a plain SQL file with the structure and data of the final database. It leaves out stored login sessions. Ownership and privileges are omitted so it restores under any role. Backups stay in the ignored `backups/` directory, because they include the demonstration accounts' password hashes; hand the file in with the submission rather than committing it.
 
+Create each backup as a new file that only your user can read. `umask 077` makes `pg_dump` create the file with mode `0600`, and the `-e` check refuses to reuse an existing file, which would keep its old permissions:
+
 ```sh
 mkdir -p backups
-pg_dump --no-owner --no-privileges --exclude-table-data=session \
-  -d opengrocery_dev -f backups/opengrocery-final-$(date +%Y%m%d).sql
+backup="backups/opengrocery-final-$(date +%Y%m%dT%H%M%S).sql"
+if [ -e "$backup" ]; then echo "$backup already exists" >&2; else
+  (umask 077 && pg_dump --no-owner --no-privileges --exclude-table-data=session \
+    -d opengrocery_dev -f "$backup")
+fi
 ```
 
 To restore it, create an empty database and load the file, stopping at the first error:
@@ -112,6 +117,13 @@ To restore it, create an empty database and load the file, stopping at the first
 createdb opengrocery_restore
 psql -X -v ON_ERROR_STOP=1 -d opengrocery_restore -f backups/opengrocery-final-YYYYMMDD.sql
 ```
+
+To run the application on the restored database:
+
+1. Install both packages as in [Local setup](#local-setup).
+2. Copy `backend/.env.example` to `backend/.env`. Set `PGDATABASE=opengrocery_restore`, plus the host, port, user and password of the role that owns the restored database. Set `SESSION_SECRET` to a long random string.
+3. Start the backend and frontend as in [Local setup](#local-setup). The restore already contains the empty `session` table and every migration through `08`, so do not run the migration files or the provisioning script again.
+4. Sign in with the demonstration accounts: customers `alex@example.invalid` and `jordan@example.invalid`, and administrator `admin@example.invalid`. The backup keeps their password hashes, so their passwords are the ones the team shares privately with the submission. They are never stored in the repository. New customers can also register from the app.
 
 The December 8 backup was restored this way into a separate PostgreSQL cluster. Every table's row count, the price rows, and the index and constraint counts matched the source: 3 retailers, 4 stores, 12 products, 4 users, 3 lists with 10 items, 37 price observations, 11 indexes and 53 constraints. The application then ran on the restored copy: a demonstration customer logged in, created a list that received the next generated ID, and loaded price comparisons.
 
@@ -137,7 +149,7 @@ The browser option runs the authentication, administrator, and stores Chromium s
 3. Log out. Sign in as Alex or Jordan using the private demo credentials to view existing lists and compare store totals. Use separate browser profiles to demonstrate independent sessions and cross-owner access controls.
 4. Sign in as Morgan to open the administrator home and **Reports**. Refresh to demonstrate session restoration. **Log out** returns to the public catalog.
 
-The [browser route table](docs/shared-technical-contract.md#10-browser-authentication) lists access requirements. From the repository root, run `node --test --test-isolation=none frontend/test/auth-rules.test.js` for the redirect and password-boundary checks.
+The [browser route table](docs/shared-technical-contract.md#10-browser-authentication) lists access requirements. From the repository root, run `node --test --test-isolation=none frontend/test/auth-rules.test.js frontend/test/customer-actions.test.js` for the redirect, password-boundary, and customer Home session checks.
 
 ### Demonstrate administrator management
 

@@ -350,11 +350,13 @@ PLAYWRIGHT_MODULE="$test_tools/node_modules/playwright" bash backend/test/run-is
 | Store price history API | 1 |
 | Administrator API | 16 |
 | **Node total** | **65** |
-| Authentication Chromium | 17 |
+| Authentication Chromium | 19 |
 | Administrator Chromium | 14 |
 | Store Chromium | 15 |
-| **Chromium total** | **46** |
+| **Chromium total** | **48** |
 
-All passed with zero failures and zero skips. Fresh setup through migration `08` and Q01–Q18 also passed. Frontend lint and the production build passed.
+All passed with zero failures and zero skips. Fresh setup through migration `08` and Q01–Q18 also passed. The four frontend unit tests (`frontend/test/auth-rules.test.js` and `frontend/test/customer-actions.test.js`) passed, as did frontend lint and the production build.
+
+The two newest Chromium scenarios cover a product search that is still loading, which must not show the previous query's results, and customer Home's failed-action notice across sign-out and sign-in. The search scenario failed against the earlier catalog, and the session-scope unit test failed against the earlier customer Home logic.
 
 The final database backup and its independent restore check are described in the [README](../README.md#back-up-and-restore-the-final-database) backup section. Demo rehearsal on both computers is still to be done by the team.
