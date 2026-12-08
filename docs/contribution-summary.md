@@ -2,7 +2,7 @@
 
 Alp (GitHub `AlpartunG`) and Eliot (GitHub `eliotkominer`) share OpenGrocery's database, server, client, documentation, and review work. The [work plan](work-plan.md) records the dates and the [evaluation](evaluation.md) records test evidence.
 
-_Draft of December 6, 2026. Teammate review and final submission preparation remain pending._
+Final summary for the December 8, 2026 submission.
 
 ## Alp
 
@@ -15,8 +15,10 @@ _Draft of December 6, 2026. Teammate review and final submission preparation rem
 | Database               | Migrations `05` (session table and email rule), `06` (demo passwords, through a provisioning script), and `07` (stricter email check and absolute session expiry)                  | PR #7                                                                                         |
 | Testing                | Isolated test harness covering the schema, the authentication API, and 17 browser scenarios; authentication evaluation results                                                     | PR #7, [evaluation](evaluation.md)                                                            |
 | Review                 | Reviewed and merged PRs #3, #4, and #6; requested four changes on PR #6 (local-only development login, consistent multi-query reads, NUL characters in text, and product variants) | PR #6 review                                                                                  |
-| UC11–UC13              | Administrator price entry and inspection and product management                                                                                                                    | `4937d83`, [use-case report](use-case-report.md#uc11--administrator-adds-a-price-observation) |
-| Submission preparation | Setup instructions and file inventory lead. Final database backup and independent restore are pending.                                                                             | [README](../README.md), [inventory](file-inventory.md)                                        |
+| UC11–UC13              | Administrator price entry and inspection and product management                                                                                                                    | PR #9, [use-case report](use-case-report.md#uc11--administrator-adds-a-price-observation) |
+| Integration            | Merged the store, price, and product work so price entry uses the shared store list and administrator Home shows save results                                                     | PR #9                                                                                         |
+| UI/UX redesign         | Shared light and dark design, navigation, and responsive pages; branch-specific price history API and page (`/stores/:storeId/products/:productId`)                               | PR #10                                                                                        |
+| Submission preparation | Setup instructions and file inventory lead.                                                                             | [README](../README.md), [inventory](file-inventory.md)                                        |
 
 ## Eliot
 
@@ -31,10 +33,12 @@ _Draft of December 6, 2026. Teammate review and final submission preparation rem
 | UC04, UC14         | Public store lookup with filters and each store's latest prices; administrator store management; migration `08` for one store per retailer and address; automated store API and browser tests | PR #8         |
 | Documentation      | Use-case report sections and SQL for UC04, UC07–UC10, UC14, and UC15; evaluation plan and results; work plan; this summary                                                                    | PRs #6 and #8 |
 | Review             | Reviewed and merged PRs #1, #2, #5, and #7; for PR #7, ran the full test suite and a fresh setup with real logins before merging                                                              | PR #7         |
+| Final fixes        | Server-side product search (UC02) restored; customer Home shows the last failed list action; price times more than five minutes ahead are refused; small bug fixes                         | `fix/final-checks` |
 
 ## Shared
 
 - Agreed the Part 3 scope on December 1 and the redistribution on December 6.
 - Agreed schema changes before applying them: Eliot wrote migrations `04` and `08` (the latter at Alp's request in the PR #8 review), and Alp wrote `05`–`07`.
 - Each person documents the SQL for their own features in the [use-case report](use-case-report.md).
-- Integrated verification is recorded with observed results in the [evaluation](evaluation.md#integrated-verification). Demo rehearsal on both computers is pending.
+- Integrated verification is recorded with observed results in the [evaluation](evaluation.md#final-verification--december-8-2026). The database backup and its restore check are described in the [README](../README.md#back-up-and-restore-the-final-database).
+- Demo rehearsal on both computers is still to be done.

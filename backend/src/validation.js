@@ -35,7 +35,14 @@ export function parseRequiredText(value, maxLength) {
   }
 
   const trimmed = value.trim();
-  return trimmed.length > 0 && [...trimmed].length <= maxLength ? trimmed : null;
+  return hasVisibleText(trimmed) && [...trimmed].length <= maxLength ? trimmed : null;
+}
+
+// True when the text shows at least one character: spaces, separators,
+// control characters and invisible format characters (such as a zero-width
+// space) alone do not make a name.
+function hasVisibleText(text) {
+  return /[^\s\p{Z}\p{Cc}\p{Cf}]/u.test(text);
 }
 
 export function parseEmail(value) {

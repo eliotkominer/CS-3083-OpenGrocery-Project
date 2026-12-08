@@ -1,5 +1,6 @@
 import express from "express";
 import pool from "../db/pool.js";
+import { parseId } from "../validation.js";
 
 const router = express.Router();
 
@@ -38,14 +39,9 @@ router.get("/", async (req, res) => {
 });
 
 router.get("/:productId/prices", async (req, res) => {
-  const rawProductId = req.params.productId;
-  const productId = Number(rawProductId);
-
-  if (
-    !/^-?\d+$/.test(rawProductId)
-    || productId < -2_147_483_648
-    || productId > 2_147_483_647
-  ) {
+  // Product IDs are positive, like every other ID the API accepts.
+  const productId = parseId(req.params.productId);
+  if (productId === null) {
     return res.status(400).json({ error: "Invalid product ID" });
   }
 

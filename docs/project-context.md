@@ -1,6 +1,6 @@
 # OpenGrocery project context
 
-**Baseline as of November 19, 2026.** OpenGrocery is a two-person project for Professor Ratan Dey's Introduction to Databases course at NYU Tandon. The team reports instructor approval for the grocery topic and submission of Parts 1 and 2. The repository contains the submitted SQL and Part 3 planning documents. The original diagrams are in the external course folder. Part 3 implementation, database execution, and browser testing remain to be demonstrated.
+**Baseline as of November 19, 2026.** OpenGrocery is a two-person project for Professor Ratan Dey's Introduction to Databases course at NYU Tandon. The team reports instructor approval for the grocery topic and submission of Parts 1 and 2. The repository contains the submitted SQL and Part 3 planning documents. The original diagrams are in the external course folder. Part 3 is now complete; see the [work plan](work-plan.md) and [evaluation](evaluation.md) for what was built and tested.
 
 The central comparison is the cost of buying a particular list at one branch. It depends on three facts the model keeps separately: which package the shopper wants, how many they want, and the latest recorded price of that package at that branch. The demonstration uses fictional observations. The Part 1 narrative describes a live-data vision, while the available artifacts supply static sample data.
 
@@ -83,7 +83,7 @@ The core scope, agreed on December 1, 2026, is:
 - **Administrators:** price entry (append-only, never overwriting history), views of price data, adding and editing products and stores, and a reports and statistics page.
 - **Throughout:** clear error and success messages, and small, necessary schema improvements.
 
-Price history and trend charts, location filtering, adding to lists from the catalog, multi-store basket optimization, and extra automated testing are stretch goals. The plan uses demonstration data and excludes retailer feeds, payments, and routing. The [use-case map](use-cases.md) describes UC01–UC15, their owners, and the limits of the existing SQL.
+Price history and trend charts, location filtering, adding to lists from the catalog, multi-store basket optimization, and extra automated testing were stretch goals. Branch price history with a chart, administrator inspection filters, and automated API and browser tests shipped; the others were not built. The plan uses demonstration data and excludes retailer feeds, payments, and routing. The [use-case map](use-cases.md) describes UC01–UC15, their owners, and the limits of the existing SQL.
 
 ## Course requirements and dates
 

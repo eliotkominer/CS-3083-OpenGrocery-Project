@@ -23,6 +23,8 @@ The stack is React with JavaScript, HTML, and CSS in the browser, an Express API
 | [Use cases](docs/use-cases.md)                                                | Agreed features and their connections to the Part 2 queries          |
 | [Work plan](docs/work-plan.md) and [progress report](docs/progress-report.md) | Agreed split and dates, and the November checkpoint evidence sheet     |
 | [Evaluation](docs/evaluation.md) and [file inventory](docs/file-inventory.md) | Checks to run before the demo and an index of project files            |
+| [Use-case report](docs/use-case-report.md)                                    | The SQL each use case runs, its inputs, access checks, and results     |
+| [Contribution summary](docs/contribution-summary.md)                          | Who built what                                                         |
 
 ## Local setup
 
@@ -93,6 +95,25 @@ psql -X -w -v ON_ERROR_STOP=1 "$migration_connection" -c "
 snapshot_store_references > "$migration_prefix.after" &&
 cmp "$migration_prefix.before" "$migration_prefix.after"
 ```
+
+### Back up and restore the final database
+
+The submitted backup is a plain SQL file with the structure and data of the final database. It leaves out stored login sessions. Ownership and privileges are omitted so it restores under any role. Backups stay in the ignored `backups/` directory, because they include the demonstration accounts' password hashes; hand the file in with the submission rather than committing it.
+
+```sh
+mkdir -p backups
+pg_dump --no-owner --no-privileges --exclude-table-data=session \
+  -d opengrocery_dev -f backups/opengrocery-final-$(date +%Y%m%d).sql
+```
+
+To restore it, create an empty database and load the file, stopping at the first error:
+
+```sh
+createdb opengrocery_restore
+psql -X -v ON_ERROR_STOP=1 -d opengrocery_restore -f backups/opengrocery-final-YYYYMMDD.sql
+```
+
+The December 8 backup was restored this way into a separate PostgreSQL cluster. Every table's row count, the price rows, and the index and constraint counts matched the source: 3 retailers, 4 stores, 12 products, 4 users, 3 lists with 10 items, 37 price observations, 11 indexes and 53 constraints. The application then ran on the restored copy: a demonstration customer logged in, created a list that received the next generated ID, and loaded price comparisons.
 
 ### Verify authentication and administrator management
 

@@ -1,10 +1,10 @@
 # Part 3 evaluation
 
-These checks cover the core scope agreed on December 1, 2026. Eliot owns this evaluation. Historical runs are recorded separately from [integrated verification](#integrated-verification). The [overall status](#overall-status--december-6-2026) summarizes the evaluation requirements. The list-401 totals and missing coverage examples come from the seed. Tests that change or fault-inject data use disposable PostgreSQL.
+These checks cover the core scope agreed on December 1, 2026. Eliot owns this evaluation. Historical runs are recorded separately from [integrated verification](#integrated-verification). The [overall status](#overall-status--december-8-2026) summarizes the evaluation requirements. The list-401 totals and missing coverage examples come from the seed. Tests that change or fault-inject data use disposable PostgreSQL.
 
 | Case | Expected behavior to check |
 | --- | --- |
-| Restore the baseline | A fresh PostgreSQL database loads all seven tables and the seed. Confirm counts from the project context, run Q01–Q18, and save results with the environment and date. Independently restore the eventual final backup. |
+| Restore the baseline | A fresh PostgreSQL database loads all seven tables and the seed. Confirm counts from the project context, run Q01–Q18, and save results with the environment and date. Independently restore the final backup. |
 | Historical price | For bananas at store 101, current comparison uses $0.55. History retains $0.59. With two observations at the same time, Q04 selects the larger record ID. |
 | Branch and package identity | Walmart's two branches remain separate. Same-name products with different package details remain distinguishable by product ID. |
 | Missing observation | Papaya is discoverable with a clear unknown-price state. A recorded zero price, permitted by the DDL, is distinct from an absent observation. |
@@ -25,7 +25,7 @@ These checks cover the core scope agreed on December 1, 2026. Eliot owns this ev
 | Messages | Each action shows a success or error message. After a failed action, the home page displays the error. |
 | Input and display | Search and list names containing quotes or markup are handled as data. Verify bound SQL values, safe text rendering, and usable errors. |
 
-For each executed check, record the date, tester, database state, steps, expected result, actual result, and evidence. Re-run failed cases after fixes and retain both observations. Use cases without a demonstrated result remain pending.
+For each executed check, record the date, tester, database state, steps, expected result, actual result, and evidence. Re-run failed cases after fixes and retain both observations. Every planned case now has a demonstrated result; see the [overall status](#overall-status--december-8-2026).
 
 ## Results: shopping lists, list comparison, and reports
 
@@ -69,15 +69,15 @@ The checks used Node.js 26.3.0 and PostgreSQL 16. The development migration used
 | Check | Command or method | Actual result |
 | --- | --- | --- |
 | Apply migration 05 | `psql -X -w -v ON_ERROR_STOP=1 -f ../database/05_authentication_schema.sql` from `backend/` with the configured development connection | Committed once. Created the session table and expiry index and validated the canonical email check. |
-| Compare the development baseline | `node /tmp/opengrocery-phase1-regression.mjs` from `backend/`. The temporary script hashes primary-key-ordered JSONB row text for each original table. | All seven counts and SHA-256 fingerprints matched after migration and again after API fixture cleanup. Direct SQL returned `23505` for a canonical duplicate and `23514` for uppercase and trailing-tab variants. |
+| Compare the development baseline | A one-off manual script run from `backend/` hashed primary-key-ordered JSONB row text for each original table. | All seven counts and SHA-256 fingerprints matched after migration and again after API fixture cleanup. Direct SQL returned `23505` for a canonical duplicate and `23514` for uppercase and trailing-tab variants. |
 | Validate registration and automatic sign-in | `node --test test/auth-phase1.test.js` from `backend/` | Passed. Invalid data and supplied admin role returned `400`. Exact 72-byte input succeeded and 73 bytes failed. Bcrypt cost was 12 and leading password spaces were preserved. Concurrent duplicates returned one `201` and one `409`. The new cookie was accepted on a protected list route and the old cookie was refused. |
 | Verify persistent session expiry | Same Node test | Passed. The cookie and database had deadlines about 30 days out. The cookie worked after a backend restart. Activity sent no replacement cookie and left the stored deadline unchanged. An expired session returned `401`. |
-| Fresh setup and Q01–Q18 | `bash /tmp/opengrocery-phase1-fresh.sh` from `backend/`. The temporary harness runs `psql -X -w -v ON_ERROR_STOP=1` on scripts `01`, `02`, `04`, `05`, then `03`. | All scripts ran successfully. The seven table fingerprints matched the baseline. |
+| Fresh setup and Q01–Q18 | A one-off manual setup script ran `psql -X -w -v ON_ERROR_STOP=1` on scripts `01`, `02`, `04`, `05`, then `03`. | All scripts ran successfully. The seven table fingerprints matched the baseline. |
 | API regressions and HTTPS | Same disposable harness | Passed catalog search, latest and missing prices, complete and incomplete baskets, list and item writes, ownership and role guards, and administrator reports. The HTTPS cookie carried `Secure`, `HttpOnly`, and `SameSite=Lax`. The local HTTP cookie omitted `Secure`. |
 | Simulate a rejected session write | Same disposable harness with a temporary trigger that throws on session writes | The first fixture had a SQL syntax error before the test could execute. The corrected fixture returned `500` without a cookie and confirmed that registration removed its newly created account. |
-| Build, lint, and runtime advisories | `npm run build` and `npm run lint` in `frontend/`. `npm audit --omit=dev --cache /tmp/opengrocery-npm-cache` in `backend/`. | Build and lint passed. The backend audit reported zero vulnerabilities. |
+| Build, lint, and runtime advisories | `npm run build` and `npm run lint` in `frontend/`. `npm audit --omit=dev` in `backend/`. | Build and lint passed. The backend audit reported zero vulnerabilities. |
 
-Password login, logout, current-user retrieval, demo credentials, the registration form and role-specific account screens remain pending. Ownership and report regressions used local development sign-ins for the seeded users. Repeat those checks with password login after Phase 2. Browser authentication flows and final backup restoration remain unverified.
+At this point password login, logout, current-user retrieval, demo credentials, the registration form, and role-specific account screens were not yet built. Ownership and report regressions used local development sign-ins for the seeded users. Superseded: Phases 2 and 3 and the [real-login regression](#real-login-regression--december-6-2026) covered these with password login and in the browser.
 
 ## Authentication Phase 2 results · December 4, 2026
 
@@ -85,18 +85,18 @@ The checks used Node.js 26.3.0 and PostgreSQL 16. The development database was b
 
 | Check | Command or method | Actual result |
 | --- | --- | --- |
-| Back up and provision | From `backend/`, `node /tmp/opengrocery-phase2-state.mjs backup` ran `pg_dump -w -Fc` and `pg_restore --list`. `node --env-file=.env.demo scripts/provisionDemoAccounts.js` ran migration `06`. `node --env-file=.env.demo /tmp/opengrocery-phase2-state.mjs verify` compared the backup baseline. | Provisioned exactly three accounts. Bcrypt checks confirmed cost 12 and credential matches in memory. All seven row counts and domain or public-user fingerprints matched. |
+| Back up and provision | From `backend/`, a one-off manual script ran `pg_dump -w -Fc` and `pg_restore --list`. `node --env-file=.env.demo scripts/provisionDemoAccounts.js` ran migration `06`. The same manual script then compared the backup baseline. | Provisioned exactly three accounts. Bcrypt checks confirmed cost 12 and credential matches in memory. All seven row counts and domain or public-user fingerprints matched. |
 | Development smoke tests and removal | `node --env-file=.env.demo --test test/auth.test.js` from `backend/` | The retirement test initially caught the live `302`. After the router and flag were removed, all seven checks passed, including `404` with the old flag deliberately set. |
-| Isolated restore and rollback | `bash /tmp/opengrocery-phase2-isolated.sh` from `backend/` | Restored the pre-06 archive with `pg_restore --no-owner --no-privileges --exit-on-error`. Provisioning with one temporarily ineligible account rolled back all updates. Provisioning succeeded after the fixture was restored. |
-| Complete integration suite | The same harness ran `node --env-file=.env.demo --test --test-concurrency=1 test/auth.test.js /tmp/opengrocery-phase2-extra.mjs` | 14 checks passed across two parent groups. Node reported 16 passes, zero failures, and zero skips. |
+| Isolated restore and rollback | One-off manual restore script run from `backend/` | Restored the pre-06 archive with `pg_restore --no-owner --no-privileges --exit-on-error`. Provisioning with one temporarily ineligible account rolled back all updates. Provisioning succeeded after the fixture was restored. |
+| Complete integration suite | The same manual run used `node --env-file=.env.demo --test --test-concurrency=1 test/auth.test.js` plus one-off supplemental checks | 14 checks passed across two parent groups. Node reported 16 passes, zero failures, and zero skips. |
 | Registration and password login | Main integration suite and supplemental timing check | Registration retained validation, duplicate handling, role enforcement, whitespace, and automatic sign-in. All three demo users signed in with passwords. Invalid credentials and a placeholder account returned the same `401`. Five timed samples per case after warm-up gave medians of 201 ms for a wrong password, 201 ms for an unknown email, and 202 ms for a placeholder. |
 | Current user and sessions | Main integration suite | Customer and administrator responses contained only public fields. Anonymous, expired, deleted-account, and rotated-out sessions returned `401`. The database role took effect on the next request. A session survived restart and ordinary activity left its deadline fixed. |
 | Logout, HTTPS, and failure paths | Main integration suite and supplemental TLS and fault-injection checks | Logout returned empty `204`, cleared the cookie, and invalidated just the current session. Repeat logout was safe. HTTPS issue and clearing cookies included the matching security attributes. A rejected session delete returned `500` and left the session valid for retry. |
 | Registration recovery | Supplemental fault-injection check | A rejected session write returned `500` without an authenticated cookie. When account cleanup also failed, the account persisted. After storage recovered, another registration returned `409` and login with the original password returned `200`. |
 | Catalog, lists, and reports | Main integration suite with password-authenticated demo sessions | Anonymous catalog and price comparison worked. Alex and Jordan could use their own lists and received `404` across owners. List and item writes, complete and incomplete price comparisons, and Morgan's reports passed. Role guards returned `403`. |
-| Confidentiality and build checks | Log and response assertions, `npm run lint` and `npm run build` in `frontend/`, and `npm audit --omit=dev --cache /tmp/opengrocery-npm-cache` in `backend/` | Observed application logs and response bodies omitted passwords, hashes, and session IDs. Lint and build passed, and the audit reported zero vulnerabilities. |
+| Confidentiality and build checks | Log and response assertions, `npm run lint` and `npm run build` in `frontend/`, and `npm audit --omit=dev` in `backend/` | Observed application logs and response bodies omitted passwords, hashes, and session IDs. Lint and build passed, and the audit reported zero vulnerabilities. |
 
-Registration cleanup remains a best-effort operation across account and session writes. Password login provides a recovery path if both the session write and the cleanup fail. Browser account screens and a restore of the eventual final hand-in backup remain unverified. The timing check describes local samples under the test workload.
+Registration cleanup remains a best-effort operation across account and session writes. Password login provides a recovery path if both the session write and the cleanup fail. Browser account screens were covered later in Phase 3. The final backup restore is recorded in the [overall status](#overall-status--december-8-2026). The timing check describes local samples under the test workload.
 
 ## Authentication Phase 3 results · December 4, 2026
 
@@ -106,9 +106,9 @@ The browser checks used Chromium 159.0.8154.6 with Vite, Express, and a disposab
 | --- | --- | --- |
 | Frontend policy tests | `node --test --test-isolation=none frontend/test/auth-rules.test.js` from the repository root | 2 passed. Role-specific continuation rejects external and unauthorized destinations. Registration counts Unicode code points and UTF-8 bytes without trimming. |
 | Frontend checks | `npm run lint` and `npm run build` from `frontend/` | Both passed. The first lint run flagged a missing error cause in network recovery. The corrected handler preserves the cause and shows a plain-language message. |
-| Browser integration | `bash /tmp/opengrocery-phase3-browser.sh` from `backend/`, running the local Playwright harness against both servers | 14 scenarios passed, including real demo sign-ins and forced transport or database failures with isolated fixtures. |
-| Backend regression | The same harness ran `node --env-file=.env.demo --test --test-concurrency=1 test/auth.test.js /tmp/opengrocery-phase3-backend-extra.mjs` | 14 checks passed. Node counted 16 entries with the two parent groups and reported zero failures or skips. |
-| Development data | `node --env-file=.env.demo /tmp/opengrocery-phase2-state.mjs verify` from `backend/` | Seven domain and public-user fingerprints matched. The three provisioned passwords still verified privately at cost 12. |
+| Browser integration | One-off manual Playwright run against both servers. The committed `backend/test/run-isolated-auth.sh --browser` later replaced it. | 14 scenarios passed, including real demo sign-ins and forced transport or database failures with isolated fixtures. |
+| Backend regression | The same manual run used `node --env-file=.env.demo --test --test-concurrency=1 test/auth.test.js` plus one-off supplemental checks | 14 checks passed. Node counted 16 entries with the two parent groups and reported zero failures or skips. |
+| Development data | One-off manual fingerprint check from `backend/` | Seven domain and public-user fingerprints matched. The three provisioned passwords still verified privately at cost 12. |
 
 | Browser workflow | Observed result |
 | --- | --- |
@@ -119,9 +119,9 @@ The browser checks used Chromium 159.0.8154.6 with Vite, Express, and a disposab
 | Account changes and expiry | An old list mutation response could neither navigate nor show its notice after an account switch. Tabs sharing a cookie revalidated after logout and sign-in. Expiring an active session produced a login notice. |
 | Accessibility and regression | Desktop and mobile forms and home pages fit the tested viewports. Required inputs had associated labels, keyboard focus was visible, error feedback used live regions, and no page JavaScript errors were observed. Browser storage and console checks found no authentication secrets. |
 
-The security review found that cookie-authenticated writes have no server-side Origin or CSRF-token check. The JSON request requirements on registration, login, and list writes limit ordinary cross-origin form submissions. Logout accepts a simple POST, which leaves a forced-logout risk from an untrusted same-site origin. This was identified by inspecting the route and cookie configuration. [SameSite cookie behavior](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#samesitesamesite-value)
+At this point the security review found that cookie-authenticated writes had no server-side Origin or CSRF-token check. The JSON request requirements on registration, login, and list writes limit ordinary cross-origin form submissions. Logout accepts a simple POST, which leaves a forced-logout risk from an untrusted same-site origin. This was identified by inspecting the route and cookie configuration. Superseded: CSRF tokens were added before PR #7 merged and are covered in the hardening results. [SameSite cookie behavior](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#samesitesamesite-value)
 
-Browser verification covered Chromium and representative desktop and mobile widths. A screen-reader run, other browser engines, and restoration of the eventual hand-in backup remain unverified. The four local screenshots show login, registration, customer home, and administrator home.
+Browser verification covered Chromium and representative desktop and mobile widths. A screen-reader run and other browser engines were not tested. The four local screenshots show login, registration, customer home, and administrator home.
 
 ## Authentication hardening results
 
@@ -134,15 +134,15 @@ The hardening run used Node.js 26.3.0, PostgreSQL 16.15, and Chromium 159.0.8154
 | Authentication, API, and TLS | `node --env-file=.env.demo --test --test-concurrency=1 test/auth.test.js test/auth-faults.test.js` within the harness | **16 checks passed** (18 Node entries with parent groups). Covered anonymous bootstrap, invalid and wrong-session tokens, session and token rotation, legacy restoration, fixed expiry, independent sessions, registration interleaving, and HTTPS cookies. Rejected writes left accounts, sessions, lists, and items unaffected. The retired development endpoint returned `404`. |
 | Chromium integration | `frontend/test/auth-browser.mjs` within the harness | **17 scenarios passed**. Covered registration recovery, same-site different-port `403` and cross-site `401`, stale write rejection without replay after account switch, session restoration after refresh, profile reopening and backend restart, list and item mutations, store totals, administrator reports, and role checks. |
 | Frontend policy, lint, and production build | `node --test --test-isolation=none test/auth-rules.test.js`, `npm run lint`, and `npm run build` from `frontend/` | **2 policy checks passed**. Lint and build passed. |
-| Backend dependency audit | `npm audit --omit=dev --cache /tmp/opengrocery-npm-cache` from `backend/` | Zero vulnerabilities reported by npm. |
-| Development migration and backup | From `backend/`, `node /tmp/opengrocery-apply-07.mjs` checked the pre-07 schema, audited four account emails, created a private `pg_dump -w -Fc` archive, and validated its catalog with `pg_restore --list`. The script applied the transaction in migration `07` once. | The new check and absolute expiry type are active. The email unique constraint and both session indexes remain. All seven original table fingerprints matched. There were zero development session rows to migrate. |
-| Development comparison after regression | `node /tmp/opengrocery-verify-07.mjs` and `node --env-file=.env.demo /tmp/opengrocery-phase2-state.mjs verify` from `backend/` | All seven complete pre-07 fingerprints still matched. Row counts were 3 retailers, 4 stores, 12 products, 4 users, 3 lists, 37 price records, and 10 items. The three seeded demo logins still matched their cost-12 hashes privately. |
+| Backend dependency audit | `npm audit --omit=dev` from `backend/` | Zero vulnerabilities reported by npm. |
+| Development migration and backup | From `backend/`, a one-off manual script checked the pre-07 schema, audited four account emails, created a private `pg_dump -w -Fc` archive, and validated its catalog with `pg_restore --list`. The script applied the transaction in migration `07` once. | The new check and absolute expiry type are active. The email unique constraint and both session indexes remain. All seven original table fingerprints matched. There were zero development session rows to migrate. |
+| Development comparison after regression | One-off manual fingerprint and login checks from `backend/` | All seven complete pre-07 fingerprints still matched. Row counts were 3 retailers, 4 stores, 12 products, 4 users, 3 lists, 37 price records, and 10 items. The three seeded demo logins still matched their cost-12 hashes privately. |
 
 The deterministic registration race held the first attempted session write while a second session signed in. When the first write failed, registration returned `201 { signInRequired: true }`. The independent login remained authenticated, a later sign-in worked, and equivalent registration returned `409`. Chromium confirmed that the form redirected to login with the account-created message.
 
 The same race fixture counted **two writes** for one successful sign-in. The first acknowledges persistence before the handler can return success. Express writes the regenerated session again during response finalization. We retained the explicit acknowledgement as a nonblocking tradeoff.
 
-Browser verification used local Chromium. Firefox, Safari, and screen reader behavior remain unverified. The HTTPS checks exercised the API behind a local trusted proxy. The pre-07 archive's catalog was validated. The final submission backup and independent restore remain part of hand-in preparation. Git and teammate review remain manual.
+Browser verification used local Chromium. Firefox, Safari, and screen reader behavior remain unverified. The HTTPS checks exercised the API behind a local trusted proxy. The pre-07 archive's catalog was validated.
 
 ## Administrator price and product management results
 
@@ -165,7 +165,7 @@ The December 6, 2026 run used Node.js 26.3.0, PostgreSQL 16.15, and Chromium 159
 | UC13 · products | Generated IDs, nullable optional metadata, full catalog refresh, and public reads passed. The application rejected invalid sizes, malformed requests, and invalid or overlength text. A 100-character Unicode variant was accepted. Apostrophes and markup characters were stored as literal text. A partial edit retained product ID, shopping-list references, and price history. Chromium showed both save messages and a real validation error. |
 | Authorization | Signed-out requests returned `401`. Both existing customer accounts received `403` across protected reads and writes. Missing, incorrect, or wrong-session CSRF tokens returned `403` on every new mutation. The browser hid administrator navigation from customers. |
 
-The first run exposed a request-interception race in the new browser test. A one-use interception fixed the test, and the final run passed with zero failures and zero skips. Four local screenshots show price entry, attributed observations, product management, and mobile price entry using disposable data. Browser verification covers Chromium. Firefox, Safari, screen readers, teammate review, and the final backup and restore are pending. The increment uses the existing database schema and dependency set.
+The first run exposed a request-interception race in the new browser test. A one-use interception fixed the test, and the final run passed with zero failures and zero skips. Four local screenshots show price entry, attributed observations, product management, and mobile price entry using disposable data. Browser verification covers Chromium. Firefox, Safari, and screen readers were not tested. The increment uses the existing database schema and dependency set.
 
 ## Administrator save navigation regression
 
@@ -244,7 +244,7 @@ PLAYWRIGHT_MODULE="$test_tools/node_modules/playwright" bash backend/test/run-is
 
 | Check | Command or method | Result |
 | --- | --- | --- |
-| Migration `08` on Eliot's development database | `psql -X -d opengrocery_dev -v ON_ERROR_STOP=1 -f database/08_store_address_uniqueness.sql` | Applied. The index existed and the four stores were unchanged. Alp's development database remains through `07`. |
+| Migration `08` on Eliot's development database | `psql -X -d opengrocery_dev -v ON_ERROR_STOP=1 -f database/08_store_address_uniqueness.sql` | Applied. The index existed and the four stores were unchanged. |
 | Migration `08` with existing duplicates | A scratch database with the seed plus a second Walmart at 123 Example Street in different case and spacing | Stopped with "Resolve duplicate store addresses before applying migration 08: retailer 1: stores 101, 105"; no index and no row changed. After deleting store 105 it applied, and a direct duplicate `INSERT` failed with `23505` |
 | Store API | `backend/test/stores.test.js` in the harness | **15** checks passed (16 Node entries with the parent): Q01, Q13, and Q18 results; filters and their errors; store 101's 11 latest prices with bananas at $0.55; add, edit, clearing fields, markup stored as text; duplicate `409` for adds and edits; one `201` and four `409` for five simultaneous identical adds; every invalid field `400`; unknown store `404`; customer `403`, signed out `401`, missing token `403` `CSRF_INVALID`; direct SQL duplicate rejected by the index |
 | Store pages in Chromium | `frontend/test/stores-browser.mjs` in the harness | **11** scenarios passed: lookup filters kept in the URL; empty results; the server's message for an invalid state; a forced `500` from `/api/retailers` disables only the retailer filter; store page and bad IDs; access for visitors and customers; after adding a store the list is fetched again (5 stores), the add form clears, and an unrelated open edit form keeps its unsaved text; a duplicate shows the `409` message; saving one edit closes only that form; the public lookup shows the edited store; two saves in a row whose first list refresh is held back until the second has been applied, where the older list is ignored when it arrives. No page JavaScript errors |
@@ -272,13 +272,13 @@ node --test --test-isolation=none frontend/test/auth-rules.test.js
 | Integrated stores, products, and prices | `frontend/test/stores-browser.mjs` within the harness | **15 Chromium scenarios passed**. Morgan's pending store save survived navigation. The new store appeared in price entry. The new product's price appeared in both public views and retained its product ID, store ID, submitter, and amount after metadata edits. Anonymous and customer mutations were refused. Other edit drafts survived refresh, store errors appeared on Home, and a late save could not update feedback for a different account. A delayed older refresh could neither overwrite the newer list nor clear the warning from a newer failed refresh. |
 | Frontend checks | Policy command above, `npm run lint`, and `npm run build -- --outDir <temporary directory> --emptyOutDir` from `frontend/` | **2 policy checks passed**. Lint and the production build exited successfully. |
 
-The final harness exited successfully with zero failures and zero skips. Early browser runs exposed two test setup issues. The Home-feedback check remounted a draft before its in-page assertion, and exact label matching included the visually rendered required marker. The scenario order and accessible-name selectors were corrected before the successful focused and combined runs. Browser evidence covers Chromium. Development migration `08`, the final submission backup and independent restore, and teammate demo rehearsal remain pending.
+The final harness exited successfully with zero failures and zero skips. Early browser runs exposed two test setup issues. The Home-feedback check remounted a draft before its in-page assertion, and exact label matching included the visually rendered required marker. The scenario order and accessible-name selectors were corrected before the successful focused and combined runs. Browser evidence covers Chromium. Later results are in the [final verification](#final-verification--december-8-2026).
 
-## Overall status · December 6, 2026
+## Overall status · December 8, 2026
 
 | Planned case | Status |
 | --- | --- |
-| Restore the baseline | Done for the fresh setup (all scripts and Q01–Q18). Restoring the final hand-in backup is pending until Alp produces it |
+| Restore the baseline | Done for the fresh setup (all scripts and Q01–Q18). The final backup was made and restored independently; see the [README](../README.md#back-up-and-restore-the-final-database) backup section |
 | Historical price | Done: bananas at store 101 use $0.55 in single-product comparison and on the store page |
 | Branch and package identity | Done: Walmart 101 and 104 stay separate in lookup, comparison, and reports; variants are shown |
 | Missing observation | Done: Papaya shows "No recorded price"; incomplete stores are listed as missing items |
@@ -292,32 +292,32 @@ The final harness exited successfully with zero failures and zero skips. Early b
 | Temporary login removal | Done: `404` with the flag set |
 | List ownership | Done, re-run with real logins |
 | List quantities | Done |
-| Authorized price entry | Done in the administrator API and browser results. Integrated coverage includes selecting a newly created branch. |
-| Product and store management | Both implemented and exercised in their respective API and browser runs. Integrated coverage includes both metadata edits and retained price references. |
+| Authorized price entry | Done in the administrator API and browser results. Integrated coverage includes selecting a newly created branch. Times more than five minutes in the future are refused |
+| Product and store management | Done in their API and browser runs. Integrated coverage includes metadata edits and retained price references |
 | Reports and statistics | Done |
 | Schema changes | Done: new lists, stores, and price records receive IDs after the seed's; migration `08` rejects duplicate store addresses and refuses to run over existing duplicates |
-| Messages | Lists, reports, authentication, prices, products, and stores have recorded results. Integrated coverage includes store-save navigation and administrator Home feedback. |
-| Input and display | Done for list names, product search, and store fields |
+| Messages | Done. Customer Home shows the last failed list action and administrator Home shows failed saves |
+| Input and display | Done for list names, server-side product search, and store fields |
 
 ## Local redesign candidate verification · December 7, 2026
 
 The candidate was evaluated separately from the integrated submission baseline. The December 7 baseline run passed 46 Chromium scenarios and 63 Node test entries. Candidate checks ran on Node.js 26.3.0, fresh PostgreSQL 16.15 instances, and Chromium with temporary HTTP loopback ports. The original schema, migrations, seed data, dependency manifests, and lockfiles matched the candidate byte for byte.
 
-The local paths and test scripts are recorded in HANDOVER.md. The harness consumes the private demo configuration by path. Historical browser captures use the original observations. Tie, zero-price, and maximum-value cases use fixtures scoped to the disposable verification database.
+The milestone checks were one-off manual Chromium runs with focused scripts that are not in the repository. Their lasting assertions are in the committed browser suites. The harness consumes the private demo configuration by path. Historical browser captures use the original observations. Tie, zero-price, and maximum-value cases use fixtures scoped to the disposable verification database.
 
 | Executed command | Expected outcome | Observed outcome |
 | --- | --- | --- |
-| `bash run-browser.sh 1` | Accessible navigation and reflow | Skip link, keyboard disclosure, Escape, active route, delayed route focus, and responsive layout passed at the foundation milestone. |
-| `bash run-browser.sh 2a` and `bash run-browser.sh 2b` | Complete shopper workflows and stable filters | Catalog facets, store auto-apply, reload, clear and return paths, mobile prices, authentication, list quantities, and origin navigation passed. The complete example showed ALDI at $11.25. The incomplete example named Whole Milk at both affected branches. |
-| `bash run-browser.sh 3` | Administrator actions, forms, and reports support desktop and mobile workflows | Home quick actions opened the intended forms. Inventory identity and Edit stayed together at 320px. Cancel returned focus, invalid price submission produced feedback before any write, and the hovered primary action passed the contrast check. A date range with no monthly observations preserved the overall count and current-price report. |
-| `bash run-browser.sh 4` | History preserves exact observations and origin | Walmart 101 bananas showed $0.59 followed by $0.55. The API and the browser covered distinct branches, equal timestamps, repeated values, $0.00, single and empty histories, and refresh and direct-link navigation. The 320px check also passed with 100-character package and branch names and a valid $99999999.99 price. |
-| `bash run-browser.sh 5` | Admin inspection and suggestions retain existing behavior | Inventory search, filters, a new unit value, retained store drafts, inclusive price dates, attribution, and the unpriced inventory passed. Product, store, and price fit before lateral scrolling at 320px and 393px. A price save refreshed results while preserving filter selection and focus. |
-| `bash run-browser.sh a11y` with `REDESIGN_AXE` | Scan representative loaded states with axe-core WCAG rules | **36 scans** at 393px dark and 1440px light reported zero violations for the selected WCAG 2.2 AA tags. The scan included the failed retailer filter and the list editor with its delete control. |
-| `bash run-regression.sh` | Preserve the combined regression and include the history API case | **46 Chromium scenarios** and **64 Node test entries** passed with zero failures and zero skips. The combined suites retained the original role, ownership, CSRF, numeric validation, historical references, delayed-save, and refresh-order assertions. The temporary launcher assigned alternate loopback ports. |
+| Milestone 1 browser run | Accessible navigation and reflow | Skip link, keyboard disclosure, Escape, active route, delayed route focus, and responsive layout passed at the foundation milestone. |
+| Milestone 2 browser runs | Complete shopper workflows and stable filters | Catalog facets, store auto-apply, reload, clear and return paths, mobile prices, authentication, list quantities, and origin navigation passed. The complete example showed ALDI at $11.25. The incomplete example named Whole Milk at both affected branches. |
+| Milestone 3 browser run | Administrator actions, forms, and reports support desktop and mobile workflows | Home quick actions opened the intended forms. Inventory identity and Edit stayed together at 320px. Cancel returned focus, invalid price submission produced feedback before any write, and the hovered primary action passed the contrast check. A date range with no monthly observations preserved the overall count and current-price report. |
+| Milestone 4 browser run | History preserves exact observations and origin | Walmart 101 bananas showed $0.59 followed by $0.55. The API and the browser covered distinct branches, equal timestamps, repeated values, $0.00, single and empty histories, and refresh and direct-link navigation. The 320px check also passed with 100-character package and branch names and a valid $99999999.99 price. |
+| Milestone 5 browser run | Admin inspection and suggestions retain existing behavior | Inventory search, filters, a new unit value, retained store drafts, inclusive price dates, attribution, and the unpriced inventory passed. Product, store, and price fit before lateral scrolling at 320px and 393px. A price save refreshed results while preserving filter selection and focus. |
+| Accessibility scan with axe-core | Scan representative loaded states with axe-core WCAG rules | **36 scans** at 393px dark and 1440px light reported zero violations for the selected WCAG 2.2 AA tags. The scan included the failed retailer filter and the list editor with its delete control. |
+| `bash backend/test/run-isolated-auth.sh --browser` on alternate loopback ports | Preserve the combined regression and include the history API case | **46 Chromium scenarios** and **64 Node test entries** passed with zero failures and zero skips. The combined suites retained the original role, ownership, CSRF, numeric validation, historical references, delayed-save, and refresh-order assertions. |
 | `node --test --test-isolation=none frontend/test/auth-rules.test.js` | Preserve login continuation and password constraints | **2 checks passed**. |
 | `npm --prefix frontend run lint` and `npm --prefix frontend run build -- --outDir <temporary directory> --emptyOutDir` | Lint and compile the candidate | Both exited successfully. |
 
-Rendered screenshots were reviewed at each milestone. Targeted reflow checks used 320, 393, 768, 1280, and 1440 CSS pixels in light and dark appearances. Final screenshot review caught low hover contrast and clipped observation amounts. Both were corrected, and the existing keyboard-scroll check passed. Browser coverage used Chromium emulation. Physical-device, browser zoom and screen-reader verification, the final hand-in backup, an independent restore, and team rehearsal are pending.
+Rendered screenshots were reviewed at each milestone. Targeted reflow checks used 320, 393, 768, 1280, and 1440 CSS pixels in light and dark appearances. Final screenshot review caught low hover contrast and clipped observation amounts. Both were corrected, and the existing keyboard-scroll check passed. Browser coverage used Chromium emulation. Physical devices, browser zoom, and screen readers were not tested.
 
 ## Redesign integration verification · December 8, 2026
 
@@ -330,4 +330,31 @@ The maintainer reported manual visual acceptance of the frozen candidate before 
 | `npm --prefix frontend run lint` | Passed. |
 | `npm --prefix frontend run build -- --outDir <temporary directory> --emptyOutDir` | Passed. Built assets matched the verified frozen candidate byte for byte. |
 
-The combined suite ran from a temporary mirror of the integrated repository because port 3001 was occupied. The mirror assigned alternate ports to the browser runners and Vite proxy. Policy tests, lint, and build ran from the project root. The final hand-in backup, independent restore, and team rehearsal remain open.
+The combined suite ran from a temporary mirror of the integrated repository because port 3001 was occupied. The mirror assigned alternate ports to the browser runners and Vite proxy. Policy tests, lint, and build ran from the project root.
+
+## Final verification · December 8, 2026
+
+This run covered `main` with the final fix branch (server-side product search, customer Home failure notices, and the future price-time limit). From the repository root, with the private demo configuration described in the [README](../README.md#verify-authentication-and-administrator-management):
+
+```sh
+PLAYWRIGHT_MODULE="$test_tools/node_modules/playwright" bash backend/test/run-isolated-auth.sh --browser
+```
+
+| Suite | Node test entries or scenarios |
+| --- | --- |
+| Isolation | 4 |
+| Migration `07` | 5 |
+| Migration `08` | 4 |
+| Authentication, API, TLS, and faults | 18 |
+| Store API | 17 |
+| Store price history API | 1 |
+| Administrator API | 16 |
+| **Node total** | **65** |
+| Authentication Chromium | 17 |
+| Administrator Chromium | 14 |
+| Store Chromium | 15 |
+| **Chromium total** | **46** |
+
+All passed with zero failures and zero skips. Fresh setup through migration `08` and Q01–Q18 also passed. Frontend lint and the production build passed.
+
+The final database backup and its independent restore check are described in the [README](../README.md#back-up-and-restore-the-final-database) backup section. Demo rehearsal on both computers is still to be done by the team.

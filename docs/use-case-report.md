@@ -46,7 +46,7 @@ The same catalog query binds the trimmed `search` query parameter to `$1`. It ma
 
 ## UC03 · Public comparison for one product
 
-The catalog links to `/products/:productId`, which requests `GET /api/products/:productId/prices`. A malformed or out-of-range signed PostgreSQL integer returns `400`. The handler binds the requested ID to `$1`.
+The catalog links to `/products/:productId`, which requests `GET /api/products/:productId/prices`. An ID that is not a positive PostgreSQL integer returns `400`, as on every other route. The handler binds the requested ID to `$1`.
 
 ```sql
 WITH ranked_prices AS (

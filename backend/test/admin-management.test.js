@@ -220,6 +220,7 @@ test("Administrator price and product management on disposable PostgreSQL", asyn
         assert.ok(!["email", "password_hash", "role", "user_id", "sid", "csrfToken", "session"].some((key) => key in row));
       }
     }
+    for (const id of ["-1", "0", "abc"]) await json(`/products/${id}/prices`, {}, 400);
     const milk = await json("/products/201/prices");
     assert.ok(milk.prices.length > 0 && !milk.prices.some(({ store_id }) => store_id === 102));
     assert.ok(!products_without_prices.some(({ product_id }) => product_id === 201));
@@ -229,7 +230,7 @@ test("Administrator price and product management on disposable PostgreSQL", asyn
   await t.test("product creation and editing validate required values, field lengths, decimal sizes and IDs", async () => {
     const path = `/admin/products/${seededProduct}`;
     const invalidFields = [
-      ["name", "\u0000"], ["name", "a".repeat(101)], ["name", "🍎".repeat(101)], ["name", 9],
+      ["name", "\u0000"], ["name", "\u200b"], ["name", "\u200b\u2060 \u00a0"], ["brand", "\u200d"], ["name", "a".repeat(101)], ["name", "🍎".repeat(101)], ["name", 9],
       ["brand", "a".repeat(101)], ["brand", {}], ["variant", "a".repeat(101)], ["variant", []],
       ["unit", "a".repeat(21)], ["category", "a".repeat(101)],
       ...[null, true, [], "zero", "1e2", 0, "0.00", "-1", "0.015", 1.001, "100000000.00"].map((value) => ["package_size", value]),
