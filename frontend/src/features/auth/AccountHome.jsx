@@ -1,38 +1,64 @@
 import { useEffect } from "react";
-import { Link, useOutletContext } from "react-router";
-import Notice from "../../components/Notice.jsx";
+import { Link, useNavigate } from "react-router";
+import useApiData from "../../api/useApiData.js";
+import LoadError from "../../components/LoadError.jsx";
 import { useAuth } from "./useAuth.js";
+
+function CustomerHome({ name }) {
+  const { status, data, reload } = useApiData("/api/lists");
+  const navigate = useNavigate();
+
+  function searchProducts(event) {
+    event.preventDefault();
+    const value = new FormData(event.currentTarget).get("search").trim();
+    navigate(value ? "/products?" + new URLSearchParams({ search: value }) : "/products");
+  }
+
+  return (
+    <section className="customer-home">
+      <h1 tabIndex={-1}>Welcome, {name}</h1>
+      <form className="filter-bar customer-search" onSubmit={searchProducts}>
+        <div className="filter-field filter-search">
+          <label htmlFor="home-product-search">Search products</label>
+          <input id="home-product-search" type="search" name="search" placeholder="Search by product or brand" />
+        </div>
+        <button className="button-primary" type="submit">Search</button>
+      </form>
+      <div className="customer-shortcuts">
+        <Link className="button" to="/products">Browse and compare products</Link>
+        <Link className="button" to="/stores">Look up stores</Link>
+      </div>
+      <section className="recent-lists">
+        <div className="section-heading">
+          <h2>Recent shopping lists</h2>
+          <Link className="button button-primary" to="/lists?create=1">Create list</Link>
+        </div>
+        {status === "loading" && <p role="status">Loading shopping lists…</p>}
+        {status === "error" && (
+          <div className="retry-state">
+            <LoadError fallback="Could not load shopping lists." />
+            <button type="button" onClick={reload}>Try again</button>
+          </div>
+        )}
+        {status === "ready" && (data.lists.length ? (
+          <ul className="record-list" role="list">
+            {data.lists.slice(0, 3).map((list) => (
+              <li key={list.list_id} className="record-heading">
+                <Link to={"/lists/" + list.list_id}>{list.name}</Link>
+                <span className="record-meta">{list.distinct_products} {list.distinct_products === 1 ? "product" : "products"}</span>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="page-intro">Create a list to compare the total at each store.</p>)}
+        <Link className="back-link" to="/lists">Manage shopping lists</Link>
+      </section>
+    </section>
+  );
+}
+
 
 export default function AccountHome() {
   const { user } = useAuth();
-  const admin = user.role === "admin";
-  const adminNotice = useOutletContext()?.homeNotice;
-
-  useEffect(() => {
-    document.title = `OpenGrocery | ${admin ? "Administrator home" : "Customer home"}`;
-  }, [admin]);
-
-  return (
-    <section className="account-page account-home">
-      <h2 tabIndex={-1}>Welcome, {user.name}</h2>
-      {admin && <p>Administrator</p>}
-      {admin && <Notice notice={adminNotice} />}
-      <ul className="home-actions">
-        {admin ? (
-          <>
-            <li><Link to="/admin/reports"><strong>View administrator reports</strong><span>Review store coverage and current prices.</span></Link></li>
-            <li><Link to="/admin/prices"><strong>Prices</strong><span>Record and inspect price observations.</span></Link></li>
-            <li><Link to="/admin/products"><strong>Manage products</strong><span>Add packages and correct catalog details.</span></Link></li>
-            <li><Link to="/admin/stores"><strong>Manage stores</strong><span>Add branches and correct store details.</span></Link></li>
-          </>
-        ) : (
-          <>
-            <li><Link to="/products"><strong>Browse and compare products</strong><span>Find the latest prices at individual stores.</span></Link></li>
-            <li><Link to="/stores"><strong>Look up stores</strong><span>Find stores by retailer or location.</span></Link></li>
-            <li><Link to="/lists"><strong>Manage shopping lists</strong><span>Compare the total cost of an entire list.</span></Link></li>
-          </>
-        )}
-      </ul>
-    </section>
-  );
+  useEffect(() => { document.title = "OpenGrocery | Customer home"; }, []);
+  return <CustomerHome name={user.name} />;
 }

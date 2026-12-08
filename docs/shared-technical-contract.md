@@ -104,7 +104,7 @@ The protected API wrapper bypasses the browser cache and discards responses from
 
 | Browser route | Access |
 | --- | --- |
-| `/`, `/products`, `/products/:productId`, `/stores`, `/stores/:storeId` | Public |
+| `/`, `/products`, `/products/:productId`, `/stores`, `/stores/:storeId`, `/stores/:storeId/products/:productId` | Public |
 | `/login`, `/register` | Public entry points. Signed-in users continue to an authorized page. |
 | `/customer`, `/lists`, `/lists/:listId`, `/lists/:listId/compare` | Customer |
 | `/admin`, `/admin/reports`, `/admin/prices`, `/admin/products`, `/admin/stores` | Administrator |
@@ -144,6 +144,10 @@ The price form uses the unfiltered public `GET /api/stores` response. Each choic
 - `GET /api/stores/:storeId` (public)
   - `200` — `{ store, prices: [{ product_id, name, brand, variant, package_size, unit, category, price, observed_at }] }` with the latest observation of each product at that store. `prices` is empty when nothing has been recorded there.
   - `400` for an invalid ID and `404` for an unknown store.
+- `GET /api/stores/:storeId/products/:productId` (public)
+  - `200` returns `{ store, product, observations, latest, stats: { count, lowest, highest } }`. The product identifies the exact package. Observations contain `price_record_id`, `observed_at`, and the exact decimal `price` string. Observation times use database wall-clock time. Public records omit submitter details.
+  - History orders by `observed_at ASC, price_record_id ASC`. The last observation supplies `latest`. A known pair with no observations returns an empty array, a count of zero, and `null` for `latest`, `lowest`, and `highest`.
+  - `400` for an invalid store or product ID and `404` for an unknown store or product.
 - `POST /api/admin/stores` (administrator) — `{ retailer_id, branch_name, street, city, state, zip_code, latitude, longitude }`
   - `201` — `{ store }`.
 - `PATCH /api/admin/stores/:storeId` (administrator) — the same body, with every field sent. Omitted optional fields are cleared.

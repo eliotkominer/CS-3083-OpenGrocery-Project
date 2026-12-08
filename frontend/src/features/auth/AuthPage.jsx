@@ -63,9 +63,9 @@ export default function AuthPage({ mode }) {
 
   return (
     <section className="account-page auth-page" aria-labelledby={`${id}-heading`}>
-      <h2 id={`${id}-heading`} tabIndex={-1}>{heading}</h2>
+      <h1 id={`${id}-heading`} tabIndex={-1}>{heading}</h1>
       {expired && <p role="status" className="notice notice-error">Your session expired. Log in to continue.</p>}
-      <p>All fields are required.</p>
+      <p className="page-intro">{signingUp ? "Save shopping lists and compare complete baskets." : "Access your OpenGrocery account."}</p>
       <Notice notice={notice ?? (!signingUp && state?.registrationCreated
         ? { kind: "success", text: "Your account was created. Log in to continue." }
         : null)} />

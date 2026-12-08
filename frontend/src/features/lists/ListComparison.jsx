@@ -2,6 +2,7 @@ import { useEffect, useId } from "react";
 import { Link, useParams } from "react-router";
 import useApiData from "../../api/useApiData.js";
 import LoadError from "../../components/LoadError.jsx";
+import { storeAddress } from "../stores/storeText.js";
 import { LIST_ACCESS_MESSAGES } from "./accessMessages.js";
 import "./ShoppingLists.css";
 
@@ -27,7 +28,7 @@ function CompleteStores({ stores }) {
   const lowestTotal = stores[0].total;
 
   return (
-    <div className="list-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
+    <div className="list-table-scroll wide-view" role="region" aria-labelledby={captionId} tabIndex={0}>
       <table>
         <caption id={captionId}>Stores with a price for every item</caption>
         <thead>
@@ -58,7 +59,7 @@ function IncompleteStores({ stores, itemCount }) {
   const captionId = useId();
 
   return (
-    <div className="list-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
+    <div className="list-table-scroll wide-view" role="region" aria-labelledby={captionId} tabIndex={0}>
       <table>
         <caption id={captionId}>Stores missing a price for some items</caption>
         <thead>
@@ -84,6 +85,34 @@ function IncompleteStores({ stores, itemCount }) {
   );
 }
 
+function BasketCards({ stores, itemCount, complete = false }) {
+  const entryHeading = complete ? "Stores with a price for every item" : "Stores missing a price for some items";
+  return (
+    <section className="narrow-view basket-cards">
+      <h2>{entryHeading}</h2>
+      <ul className="record-list" role="list">
+        {stores.map((store) => (
+          <li key={store.store_id}>
+            <div className="record-heading">
+              <h3>{storeName(store)}</h3>
+              {complete && <span className="amount">${store.total}</span>}
+            </div>
+            <p className="record-meta">{storeAddress(store)}</p>
+            {complete && store.total === stores[0].total && <strong className="result-badge">Cheapest</strong>}
+            {!complete && (
+              <>
+                <p className="basket-coverage">{store.priced_items} of {itemCount} products priced</p>
+                <p className="record-meta">No recorded price for {store.missing_items.map(itemLabel).join(", ")}.</p>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+
 function ComparisonResults({ listId }) {
   const { status, data, error } = useApiData(`/api/lists/${encodeURIComponent(listId)}/compare`);
   const listName = data?.list.name;
@@ -100,7 +129,7 @@ function ComparisonResults({ listId }) {
   if (status === "error") {
     return (
       <>
-        <h2 tabIndex={-1}>Store comparison</h2>
+        <h1 tabIndex={-1}>Store comparison</h1>
         <LoadError
           error={error}
           messages={LIST_ACCESS_MESSAGES}
@@ -117,7 +146,7 @@ function ComparisonResults({ listId }) {
 
   return (
     <>
-      <h2 tabIndex={-1}>{list.name}: store comparison</h2>
+      <h1 tabIndex={-1}>{list.name}: store comparison</h1>
       <p className="list-meta">
         Totals use each store's latest recorded price for every item on the list,
         multiplied by its quantity.
@@ -132,16 +161,19 @@ function ComparisonResults({ listId }) {
 
       {itemCount > 0 && (
         <>
-          <p className="comparison-summary">
+          <p className={cheapest.length ? "comparison-summary" : "comparison-summary is-incomplete"}>
             {cheapest.length === 0 && "No store has a recorded price for every item on this list."}
             {cheapest.length === 1 &&
               `Cheapest complete basket: ${storeName(cheapest[0])} at $${cheapest[0].total}.`}
             {cheapest.length > 1 &&
               `Cheapest complete basket: $${cheapest[0].total}, tied between ${cheapest.map(storeName).join(" and ")}.`}
           </p>
-          {complete.length > 0 && <CompleteStores stores={complete} />}
+          {complete.length > 0 && <><CompleteStores stores={complete} /><BasketCards stores={complete} complete /></>}
           {incomplete.length > 0 && (
-            <IncompleteStores stores={incomplete} itemCount={itemCount} />
+            <>
+              <IncompleteStores stores={incomplete} itemCount={itemCount} />
+              <BasketCards stores={incomplete} itemCount={itemCount} />
+            </>
           )}
         </>
       )}
@@ -154,7 +186,7 @@ export default function ListComparison() {
 
   return (
     <section className="shopping-lists">
-      <Link to={`/lists/${encodeURIComponent(listId)}`}>Back to the list</Link>
+      <Link className="back-link" to={`/lists/${encodeURIComponent(listId)}`}>Back to the list</Link>
       <ComparisonResults key={listId} listId={listId} />
     </section>
   );

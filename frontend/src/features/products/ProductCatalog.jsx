@@ -1,137 +1,113 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
+import useApiData from "../../api/useApiData.js";
+import LoadError from "../../components/LoadError.jsx";
+import formatQuantity from "../lists/formatQuantity.js";
 import "./ProductCatalog.css";
 
-function ProductResults({ search, catalogQuery }) {
-  const [catalog, setCatalog] = useState({ status: "loading" });
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-
-    async function loadProducts() {
-      try {
-        const url = search
-          ? `/api/products?${new URLSearchParams({ search })}`
-          : "/api/products";
-        const response = await fetch(url, { signal });
-
-        if (!response.ok) {
-          throw new Error(`Catalog request failed (${response.status})`);
-        }
-
-        const { products } = await response.json();
-
-        if (!Array.isArray(products)) {
-          throw new Error("Expected a products array");
-        }
-
-        if (!signal.aborted) {
-          setCatalog({ status: "ready", products });
-        }
-      } catch {
-        if (!signal.aborted) {
-          setCatalog({ status: "error" });
-        }
-      }
-    }
-
-    loadProducts();
-    return () => controller.abort();
-  }, [search]);
-
-  const { status, products = [] } = catalog;
-
+function CatalogFilter({ label, value, options, onChange }) {
+  const id = useId();
   return (
-    <>
-      {status === "loading" && <p>Loading products…</p>}
-
-      <p role="status">
-        {status === "error" && "Could not load products."}
-        {status === "ready" && products.length === 0 && (
-          search ? "No matching products." : "No products available."
-        )}
-      </p>
-
-      {products.length > 0 && (
-        <ul>
-          {products.map((product) => (
-            <li key={product.product_id}>
-              <h3>{product.name}</h3>
-              <dl>
-                <div>
-                  <dt>Brand</dt>
-                  <dd>{product.brand ?? "Unavailable"}</dd>
-                </div>
-                <div>
-                  <dt>Variant</dt>
-                  <dd>{product.variant ?? "Unavailable"}</dd>
-                </div>
-                <div>
-                  <dt>Package</dt>
-                  <dd>{product.package_size} {product.unit}</dd>
-                </div>
-                <div>
-                  <dt>Category</dt>
-                  <dd>{product.category}</dd>
-                </div>
-              </dl>
-              <Link
-                to={{ pathname: `/products/${product.product_id}`, search: catalogQuery }}
-                aria-label={`Compare Prices for ${product.name}`}
-              >
-                Compare Prices
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
+    <div className="filter-field">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">All {label === "Category" ? "categories" : "brands"}</option>
+        {value && !options.includes(value) && <option value={value}>{value}</option>}
+        {options.map((option) => <option key={option}>{option}</option>)}
+      </select>
+    </div>
   );
 }
 
-function ProductCatalog() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const { search: catalogQuery } = useLocation();
-  const searchInputId = useId();
-  const searchInput = searchParams.get("search") ?? "";
-  const search = searchInput.trim();
+function valuesOf(products, field) {
+  return [...new Set(products.map((product) => product[field]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+}
+
+function ProductCard({ product, search }) {
+  const details = [product.brand, product.variant].filter(Boolean).join(" · ");
+  return (
+    <li className="catalog-card">
+      <p className="catalog-category">{product.category}</p>
+      <h2>{product.name}</h2>
+      {details && <p className="catalog-details">{details}</p>}
+      <p className="catalog-package">{formatQuantity(product.package_size)} {product.unit}</p>
+      <Link className="button" to={{ pathname: "/products/" + product.product_id, search }}
+        aria-label={"Compare Prices for " + product.name}>
+        Compare prices
+      </Link>
+    </li>
+  );
+}
+
+export default function ProductCatalog() {
+  const [params, setParams] = useSearchParams();
+  const { search } = useLocation();
+  const searchId = useId();
+  const searchField = useRef(null);
+  const { status, data, reload, error } = useApiData("/api/products");
+  const allProducts = data?.products ?? [];
+  const term = params.get("search") ?? "";
+  const category = params.get("category") ?? "";
+  const brand = params.get("brand") ?? "";
+  const query = term.trim().toLowerCase();
+  const matches = allProducts.filter((product) =>
+    (!category || product.category === category) && (!brand || product.brand === brand) &&
+    (!query || [product.name, product.brand, product.category].some((value) => value?.toLowerCase().includes(query))),
+  );
 
   useEffect(() => {
     document.title = "OpenGrocery | Products";
   }, []);
 
-  function handleSearchChange(event) {
-    const value = event.target.value;
-    setSearchParams((params) => {
-      if (value) {
-        params.set("search", value);
-      } else {
-        params.delete("search");
-      }
-      return params;
-    }, { replace: true });
+  function update(key, value) {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value) next.set(key, value);
+      else next.delete(key);
+      return next;
+    }, { replace: key === "search" });
   }
+
+  const filtering = Boolean(query || category || brand);
 
   return (
     <section className="product-catalog">
-      <h2 tabIndex={-1}>Products</h2>
-      <search className="product-catalog-search">
-        <label htmlFor={searchInputId}>Search products</label>
-        <input
-          id={searchInputId}
-          name="search"
-          type="search"
-          value={searchInput}
-          onChange={handleSearchChange}
-          autoCorrect="off"
-          autoCapitalize="none"
-          spellCheck={false}
-        />
+      <h1 tabIndex={-1}>Products</h1>
+      <p className="page-intro">Find a package and compare its latest recorded prices by store.</p>
+      <search className="filter-bar catalog-filters">
+        <div className="filter-field filter-search">
+          <label htmlFor={searchId}>Search products</label>
+          <input id={searchId} ref={searchField} name="search" type="search" value={term}
+            placeholder="Try bananas or whole milk" onChange={(event) => update("search", event.target.value)}
+            autoCorrect="off" autoCapitalize="none" spellCheck={false} />
+        </div>
+        <CatalogFilter label="Category" value={category} options={valuesOf(allProducts, "category")} onChange={(v) => update("category", v)} />
+        <CatalogFilter label="Brand" value={brand} options={valuesOf(allProducts, "brand")} onChange={(v) => update("brand", v)} />
+        {filtering && (
+          <button type="button" onClick={() => { setParams({}); searchField.current?.focus(); }}>Clear filters</button>
+        )}
       </search>
-      <ProductResults key={search} search={search} catalogQuery={catalogQuery} />
+      {status === "loading" && <p role="status">Loading products…</p>}
+      {status === "error" && (
+        <div className="retry-state">
+          <LoadError error={error} fallback="Could not load products." />
+          <button type="button" onClick={reload}>Try again</button>
+        </div>
+      )}
+      {status === "ready" && (
+        <>
+          <p className="results-count" role="status">
+            {matches.length === 0
+              ? filtering ? "No matching products." : "No products available."
+              : matches.length + (matches.length === 1 ? " product" : " products")}
+          </p>
+          {matches.length > 0 && (
+            <ul className="catalog-grid" role="list">
+              {matches.map((product) => <ProductCard key={product.product_id} product={product} search={search} />)}
+            </ul>
+          )}
+        </>
+      )}
     </section>
   );
 }
-
-export default ProductCatalog;

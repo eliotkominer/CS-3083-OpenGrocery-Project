@@ -31,7 +31,7 @@ function Field({ id, label, children }) {
 // Add or edit a store. `store` is the store being edited, or absent for a new
 // one. `onSubmit` receives the field values and resolves to true when the
 // change was saved; a new-store form then clears itself.
-export default function StoreForm({ store, retailers, submitLabel, saving, onSubmit, onCancel, onInvalid }) {
+export default function StoreForm({ store, retailers, submitLabel, saving, onSubmit, onCancel, onInvalid, focus }) {
   const formId = useId();
   const [draft, setDraft] = useState(() => toDraft(store));
   const id = (name) => `${formId}-${name}`;
@@ -51,7 +51,7 @@ export default function StoreForm({ store, retailers, submitLabel, saving, onSub
   return (
     <form className="store-form" onSubmit={handleSubmit} onInvalid={onInvalid}>
       <Field id={id("retailer")} label="Retailer">
-        <select id={id("retailer")} {...bind("retailer_id")} required>
+        <select id={id("retailer")} {...bind("retailer_id")} autoFocus={focus} required>
           <option value="">Choose a retailer</option>
           {retailers.map((retailer) => (
             <option key={retailer.retailer_id} value={retailer.retailer_id}>{retailer.name}</option>

@@ -46,7 +46,7 @@ async function newPage() {
 }
 
 const main = (page) => page.getByRole("main");
-const heading = (page, name) => main(page).getByRole("heading", { level: 2, name, exact: true });
+const heading = (page, name) => main(page).getByRole("heading", { level: 1, name, exact: true });
 const visible = (locator) => locator.waitFor({ state: "visible" });
 const nav = (page, name) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true });
 const button = (page, name) => main(page).getByRole("button", { name, exact: true });
@@ -99,20 +99,17 @@ try {
     await visitor.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Stores", exact: true }).click();
     await visible(heading(visitor, "Stores"));
     await visible(main(visitor).getByText("4 stores", { exact: true }));
-    await main(visitor).getByLabel("City").fill("albany");
-    await main(visitor).getByLabel("State").fill("ny");
-    await main(visitor).getByRole("button", { name: "Find stores" }).click();
+    await main(visitor).getByLabel("City").selectOption({ label: "Albany" });
+    await main(visitor).getByLabel("State").selectOption({ label: "NY" });
     await visible(main(visitor).getByText("3 stores match"));
     assert.match(visitor.url(), /city=albany/);
   });
 
   await check("retailer filter and empty results", async () => {
-    await main(visitor).getByRole("button", { name: "Clear" }).click();
+    await main(visitor).getByRole("button", { name: "Clear filters" }).click();
     await main(visitor).getByLabel("Retailer").selectOption({ label: "Walmart (2 stores)" });
-    await main(visitor).getByRole("button", { name: "Find stores" }).click();
     await visible(main(visitor).getByText("2 stores match"));
     await main(visitor).getByLabel("Search").fill("nowhere-xyz");
-    await main(visitor).getByRole("button", { name: "Find stores" }).click();
     await visible(main(visitor).getByText("No stores match these filters."));
   });
 
@@ -155,7 +152,10 @@ try {
   });
 
   const admin = await signIn(accounts.morgan);
-  const addForm = main(admin).locator("form.store-form").first();
+  const addForm = main(admin).locator(".admin-panel form.store-form");
+  async function openStoreForm() {
+    if (!(await addForm.isVisible())) await button(admin, "New store").click();
+  }
   const editor = (storeId) => main(admin).locator(".store-edit-row").filter({
     has: admin.getByRole("heading", { name: `Edit store ${storeId}` }),
   });
@@ -168,6 +168,7 @@ try {
 
     let listReloads = 0;
     admin.on("request", (req) => { if (req.url().endsWith("/api/stores")) listReloads += 1; });
+    await openStoreForm();
     await fillStore(addForm, {
       retailer: "ALDI", branch: "Queens Browser Branch", street: "1 Browser Way",
       city: "Queens", state: "ny", zip: "11101", latitude: "40.7447", longitude: "-73.9485",
@@ -197,6 +198,7 @@ try {
   });
 
   await check("a duplicate address shows the 409 message on the form and Home", async () => {
+    await openStoreForm();
     await fillStore(addForm, { retailer: "ALDI", street: "1 browser way", city: "QUEENS", state: "NY", zip: "11101" });
     await addForm.getByRole("button", { name: "Add store" }).click();
     await visible(main(admin).getByText("This retailer already has a store at that address"));
@@ -204,11 +206,13 @@ try {
     await visible(main(admin).getByText("This retailer already has a store at that address"));
     await nav(admin, "Manage stores").click();
     await visible(main(admin).getByText("This retailer already has a store at that address"));
+    await openStoreForm();
     await visible(addForm.getByRole("button", { name: "Add store" }));
   });
 
   let secondId;
   await check("a slow older list refresh never overwrites a newer one", async () => {
+    await openStoreForm();
     await fillStore(addForm, { retailer: "Target", street: "2 Browser Way", city: "Queens", state: "NY", zip: "11102" });
     await addForm.getByRole("button", { name: "Add store" }).click();
     const secondRow = main(admin).getByRole("button", { name: /Edit store \d+, Target$/ });
@@ -282,7 +286,10 @@ try {
   });
 
   await check("an older successful refresh never clears the newer refresh failure", async () => {
-    if (!admin.url().endsWith("/admin/stores")) await nav(admin, "Manage stores").click();
+    if (new URL(admin.url()).pathname !== "/admin/stores") {
+      await nav(admin, "Admin workspace").click();
+      await nav(admin, "Manage stores").click();
+    }
     await visible(main(admin).getByRole("link", { name: "ALDI — First save" }));
     await checkRefreshOrder("First save with refresh held", "Second save with refresh failure", true);
   });
@@ -303,6 +310,7 @@ try {
       await route.continue();
     }, { times: 1 });
     try {
+      await openStoreForm();
       await fillStore(addForm, { retailer: "ALDI", branch, street: "3 Browser Way", city: "Queens", state: "NY", zip: "11103" });
       await addForm.getByRole("button", { name: "Add store" }).click();
       await writeSeen.promise;
@@ -336,6 +344,7 @@ try {
   await check("a price at the new store appears in both public views and survives metadata corrections", async () => {
     const storeId = Number(storeHref.split("/").at(-1));
     await nav(admin, "Manage products").click();
+    await button(admin, "New product").click();
     const fields = main(admin).locator("form.admin-form");
     await fields.getByLabel("Name").fill(productName);
     await fields.getByLabel("Package size").fill("3.25");
@@ -400,6 +409,7 @@ try {
 
   await check("a late store save stays scoped to the administrator after an account switch", async () => {
     await nav(admin, "Manage stores").click();
+    await openStoreForm();
     await fillStore(addForm, { retailer: "ALDI", branch: "Previous account", street: "4 Browser Way", city: "Queens", state: "NY", zip: "11104" });
     const committed = Promise.withResolvers();
     const release = Promise.withResolvers();
@@ -437,6 +447,7 @@ try {
       assert.equal(await main(admin).getByText(/Added store \d+: ALDI — Previous account/).count(), 0);
       await nav(admin, "Manage stores").click();
       await visible(main(admin).getByRole("link", { name: "ALDI — Previous account", exact: true }));
+      await openStoreForm();
       assert.ok(await addForm.getByRole("button", { name: "Add store" }).isEnabled());
     } finally {
       release.resolve();

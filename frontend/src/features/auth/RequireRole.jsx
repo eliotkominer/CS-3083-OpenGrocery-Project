@@ -11,7 +11,7 @@ function AccessDenied({ role }) {
 
   return (
     <section className="account-page">
-      <h2 tabIndex={-1}>Access denied</h2>
+      <h1 tabIndex={-1}>Access denied</h1>
       <p>Your account does not have access to this page.</p>
       <Link to={homePath(role)}>Back to home</Link>
     </section>

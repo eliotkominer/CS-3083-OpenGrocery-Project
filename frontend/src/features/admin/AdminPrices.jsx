@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import useApiData from "../../api/useApiData.js";
 import LoadError from "../../components/LoadError.jsx";
@@ -83,19 +83,22 @@ function PriceEntry({ action }) {
 
   return (
     <section className="admin-panel">
-      <h3 id="price-entry-heading">Record a price</h3>
+      <h2 id="price-entry-heading">Record a price</h2>
       <Notice notice={notice} />
       {form}
     </section>
   );
 }
 
-function Observations({ rows, attributed = false }) {
+function Observations({ rows, hasObservations, attributed = false }) {
   const headingId = attributed ? "attributed-prices" : "unattributed-prices";
+  const kind = attributed ? "attributed" : "unattributed";
   return (
     <section className="admin-section">
-      <h3 id={headingId}>{attributed ? "Attributed observations" : "Unattributed observations"}</h3>
-      {rows.length === 0 ? <p>No {attributed ? "attributed" : "unattributed"} observations.</p> : (
+      <h2 id={headingId}>{attributed ? "Attributed observations" : "Unattributed observations"}</h2>
+      {rows.length === 0 ? (
+        <p role="status">No {kind} observations{hasObservations ? " match these filters." : "."}</p>
+      ) : (
         <div className="admin-table-scroll observations" role="region" aria-labelledby={headingId} tabIndex={0}>
           <table aria-labelledby={headingId}>
             <thead>
@@ -134,17 +137,98 @@ function Observations({ rows, attributed = false }) {
   );
 }
 
-function PriceInspection() {
-  const { status, data } = useApiData(PRICES_API);
+const emptyFilters = { product: "", store: "", from: "", to: "", attribution: "" };
+
+function ObservationFilters({ data, filters, update, clear, invalidRange }) {
+  const productFilter = useRef(null);
+  const products = new Map();
+  const stores = new Map();
+  for (const row of [...data.attributed, ...data.unattributed]) {
+    products.set(row.product_id, [row.product_name, row.brand, row.variant, `${row.package_size} ${row.unit}`, `#${row.product_id}`].filter(Boolean).join(" · "));
+    stores.set(row.store_id, [row.retailer_name, row.branch_name, row.street, `${row.city}, ${row.state}`].filter(Boolean).join(" · "));
+  }
+  const entries = (options) => [...options].sort((a, b) => a[1].localeCompare(b[1]));
+
+  return (
+    <search aria-label="Price observation filters">
+      <div className="filter-bar">
+        <div className="filter-field">
+          <label htmlFor="price-filter-product">Filter by product</label>
+          <select id="price-filter-product" ref={productFilter} value={filters.product} onChange={(event) => update("product", event.target.value)}>
+            <option value="">All products</option>
+            {entries(products).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </div>
+        <div className="filter-field">
+          <label htmlFor="price-filter-store">Filter by store</label>
+          <select id="price-filter-store" value={filters.store} onChange={(event) => update("store", event.target.value)}>
+            <option value="">All stores</option>
+            {entries(stores).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </div>
+        <div className="filter-field">
+          <label htmlFor="price-filter-from">Observed from</label>
+          <input id="price-filter-from" type="date" value={filters.from}
+            aria-describedby={invalidRange ? "price-range-error" : undefined} onChange={(event) => update("from", event.target.value)} />
+        </div>
+        <div className="filter-field">
+          <label htmlFor="price-filter-to">Observed through</label>
+          <input id="price-filter-to" type="date" value={filters.to}
+            aria-describedby={invalidRange ? "price-range-error" : undefined} onChange={(event) => update("to", event.target.value)} />
+        </div>
+        <div className="filter-field">
+          <label htmlFor="price-filter-attribution">Attribution</label>
+          <select id="price-filter-attribution" value={filters.attribution} onChange={(event) => update("attribution", event.target.value)}>
+            <option value="">All observations</option>
+            <option value="attributed">Attributed</option>
+            <option value="unattributed">Unattributed</option>
+          </select>
+        </div>
+        {Object.values(filters).some(Boolean) && (
+          <button type="button" onClick={() => { clear(); productFilter.current?.focus(); }}>Clear filters</button>
+        )}
+      </div>
+      {invalidRange && <p id="price-range-error" role="alert" className="notice notice-error">Use a start date on or before the end date.</p>}
+    </search>
+  );
+}
+
+
+function PriceInspection({ filters, update, clear, revision }) {
+  const { status, data, refreshError, reload } = useApiData(PRICES_API);
+  const loadedRevision = useRef(revision);
+  useEffect(() => {
+    if (revision === loadedRevision.current) return;
+    loadedRevision.current = revision;
+    void reload();
+  }, [reload, revision]);
+
   if (status === "loading") return <p className="admin-section">Loading price observations…</p>;
   if (status === "error") return <LoadError fallback="Could not load price observations." />;
 
+  const invalidRange = Boolean(filters.from && filters.to && filters.from > filters.to);
+  function matching(row) {
+    const date = row.observed_at.split("T")[0];
+    return (!filters.product || String(row.product_id) === filters.product)
+      && (!filters.store || String(row.store_id) === filters.store)
+      && (invalidRange || ((!filters.from || date >= filters.from) && (!filters.to || date <= filters.to)));
+  }
+
+  const attributed = data.attributed.filter(matching);
+  const unattributed = data.unattributed.filter(matching);
+
   return (
     <>
-      <Observations rows={data.attributed} attributed />
-      <Observations rows={data.unattributed} />
+      {refreshError && <LoadError fallback="Could not refresh observations. Reload the page for the latest prices." />}
+      <ObservationFilters data={data} filters={filters} update={update} clear={clear} invalidRange={invalidRange} />
+      {filters.attribution !== "unattributed" && (
+        <Observations rows={attributed} hasObservations={data.attributed.length > 0} attributed />
+      )}
+      {filters.attribution !== "attributed" && (
+        <Observations rows={unattributed} hasObservations={data.unattributed.length > 0} />
+      )}
       <section className="admin-section">
-        <h3 id="products-without-prices">Products without prices</h3>
+        <h2 id="products-without-prices">Products without prices</h2>
         {data.products_without_prices.length > 0
           ? <ProductTable products={data.products_without_prices} labelledBy="products-without-prices" />
           : <p>Every product has at least one recorded price.</p>}
@@ -155,15 +239,18 @@ function PriceInspection() {
 
 export default function AdminPrices() {
   const action = useAdminActionNotice("prices");
+  const [filters, setFilters] = useState(emptyFilters);
   useEffect(() => {
     document.title = "OpenGrocery | Price management";
   }, []);
 
   return (
     <section className="admin-management">
-      <h2 tabIndex={-1}>Price management</h2>
+      <h1 tabIndex={-1}>Price management</h1>
       <PriceEntry action={action} />
-      <PriceInspection key={action.revision} />
+      <PriceInspection revision={action.revision} filters={filters}
+        update={(name, value) => setFilters((current) => ({ ...current, [name]: value }))}
+        clear={() => setFilters(emptyFilters)} />
     </section>
   );
 }

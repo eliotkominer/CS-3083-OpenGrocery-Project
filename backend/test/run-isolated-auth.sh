@@ -39,6 +39,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 \
   -addext subjectAltName=IP:127.0.0.1 -keyout "$AUTH_TEST_KEY" -out "$AUTH_TEST_CERT" >/dev/null 2>&1
 node --env-file="$demo_env" --test --test-concurrency=1 test/auth.test.js test/auth-faults.test.js
 node --env-file="$demo_env" --test test/stores.test.js
+node --test test/store-price-history.test.js
 if [[ "${1:-}" == --browser ]]; then
   AUTH_TEST_PROFILE="$scratch/browser-profile" node --env-file="$demo_env" ../frontend/test/auth-browser.mjs
   node --env-file="$demo_env" ../frontend/test/admin-management-browser.mjs

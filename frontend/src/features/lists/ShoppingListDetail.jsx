@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import useApiData from "../../api/useApiData.js";
 import { useAuth } from "../auth/useAuth.js";
@@ -25,6 +25,7 @@ function RenameForm({ currentName, onRename, onCancel }) {
       <label htmlFor={inputId}>List name</label>
       <input
         id={inputId}
+        autoFocus
         value={name}
         onChange={(event) => setName(event.target.value)}
         maxLength={100}
@@ -36,10 +37,16 @@ function RenameForm({ currentName, onRename, onCancel }) {
   );
 }
 
-function ItemRow({ item, onUpdate, onRemove }) {
+function ItemRow({ item, listId, onUpdate, onRemove }) {
   const inputId = useId();
-  const [quantity, setQuantity] = useState(formatQuantity(item.quantity));
+  const savedQuantity = formatQuantity(item.quantity);
+  const [quantity, setQuantity] = useState(savedQuantity);
+  const [previous, setPrevious] = useState(savedQuantity);
   const [busy, setBusy] = useState(false);
+  if (previous !== savedQuantity) {
+    setPrevious(savedQuantity);
+    setQuantity(savedQuantity);
+  }
   const unchanged = Number(quantity) === Number(item.quantity);
 
   async function handleSave(event) {
@@ -51,83 +58,41 @@ function ItemRow({ item, onUpdate, onRemove }) {
 
   async function handleRemove() {
     setBusy(true);
-    const removed = await onRemove(item);
-    if (!removed) {
-      setBusy(false);
-    }
+    if (!(await onRemove(item))) setBusy(false);
   }
 
   return (
-    <tr>
-      <th scope="row">
-        <Link to={`/products/${item.product_id}`}>{item.name}</Link>
-      </th>
-      <td>{item.brand ?? "—"}</td>
-      <td>{item.variant ?? "—"}</td>
-      <td>{formatQuantity(item.package_size)} {item.unit}</td>
-      <td>
-        <form className="quantity-form" onSubmit={handleSave}>
-          <label htmlFor={inputId} className="visually-hidden">
-            Quantity of {item.name}
-          </label>
-          <input
-            id={inputId}
-            type="number"
-            inputMode="decimal"
-            min="0.01"
-            step="0.01"
-            value={quantity}
-            onChange={(event) => setQuantity(event.target.value)}
-            required
-          />
-          <button type="submit" disabled={busy || unchanged}>Save</button>
-        </form>
-      </td>
-      <td>
-        <button
-          type="button"
-          onClick={handleRemove}
-          disabled={busy}
-          aria-label={`Remove ${item.name}`}
-        >
-          Remove
-        </button>
-      </td>
-    </tr>
+    <li className="list-item">
+      <div>
+        <h3><Link to={"/products/" + item.product_id} state={{ listId }}>{item.name}</Link></h3>
+        <p className="record-meta">{[item.brand, item.variant, formatQuantity(item.package_size) + " " + item.unit].filter(Boolean).join(" · ")}</p>
+      </div>
+      <form className="quantity-form" onSubmit={handleSave}>
+        <div>
+          <label htmlFor={inputId}>Quantity<span className="visually-hidden"> of {item.name}</span></label>
+          <input id={inputId} type="number" inputMode="decimal" min="0.01" step="0.01"
+            value={quantity} onChange={(event) => setQuantity(event.target.value)} required />
+        </div>
+        <button type="submit" disabled={busy || unchanged}>Save</button>
+        <button type="button" className="danger" onClick={handleRemove} disabled={busy} aria-label={"Remove " + item.name}>Remove</button>
+      </form>
+    </li>
   );
 }
 
-function ItemTable({ items, onUpdate, onRemove }) {
-  const captionId = useId();
-
+function ListItems({ items, listId, onUpdate, onRemove }) {
   return (
-    <div className="list-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-      <table>
-        <caption id={captionId}>Items on this list</caption>
-        <thead>
-          <tr>
-            <th scope="col">Product</th>
-            <th scope="col">Brand</th>
-            <th scope="col">Variant</th>
-            <th scope="col">Package</th>
-            <th scope="col">Quantity</th>
-            <th scope="col"><span className="visually-hidden">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item) => (
-            <ItemRow
-              key={`${item.product_id}-${item.quantity}`}
-              item={item}
-              onUpdate={onUpdate}
-              onRemove={onRemove}
-            />
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <section>
+      <h2>Items on this list</h2>
+      <ul className="record-list" role="list">
+        {items.map((item) => (
+          <ItemRow key={item.product_id} item={item} listId={listId} onUpdate={onUpdate} onRemove={onRemove} />
+        ))}
+      </ul>
+    </section>
   );
 }
+
 
 function describeProduct(product) {
   const details = [product.brand, product.variant, `${formatQuantity(product.package_size)} ${product.unit}`]
@@ -139,8 +104,10 @@ function describeProduct(product) {
 function AddItemForm({ items, onAdd }) {
   const productId = useId();
   const quantityId = useId();
+  const searchId = useId();
   const catalog = useApiData("/api/products");
   const [selected, setSelected] = useState("");
+  const [search, setSearch] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [saving, setSaving] = useState(false);
 
@@ -148,6 +115,9 @@ function AddItemForm({ items, onAdd }) {
   const available = (catalog.data?.products ?? []).filter(
     (product) => !onList.has(product.product_id),
   );
+
+  const term = search.trim().toLowerCase();
+  const options = available.filter((product) => String(product.product_id) === selected || describeProduct(product).toLowerCase().includes(term));
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -157,6 +127,7 @@ function AddItemForm({ items, onAdd }) {
 
     if (added) {
       setSelected("");
+      setSearch("");
       setQuantity("1");
     }
   }
@@ -173,6 +144,11 @@ function AddItemForm({ items, onAdd }) {
 
   return (
     <form className="inline-form" onSubmit={handleSubmit}>
+      <div className="filter-field">
+        <label htmlFor={searchId}>Find a product</label>
+        <input id={searchId} type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+      </div>
+      <div className="filter-field">
       <label htmlFor={productId}>Product</label>
       <select
         id={productId}
@@ -181,12 +157,15 @@ function AddItemForm({ items, onAdd }) {
         required
       >
         <option value="">Choose a product</option>
-        {available.map((product) => (
+        {options.map((product) => (
           <option key={product.product_id} value={product.product_id}>
             {describeProduct(product)}
           </option>
         ))}
       </select>
+      {options.length === 0 && <p className="record-meta" role="status">No matching products.</p>}
+      </div>
+      <div className="filter-field list-entry-quantity">
       <label htmlFor={quantityId}>Quantity</label>
       <input
         id={quantityId}
@@ -198,7 +177,8 @@ function AddItemForm({ items, onAdd }) {
         onChange={(event) => setQuantity(event.target.value)}
         required
       />
-      <button type="submit" disabled={saving}>Add to list</button>
+      </div>
+      <button className="button-primary" type="submit" disabled={saving}>Add to list</button>
     </form>
   );
 }
@@ -209,6 +189,7 @@ function ListEditor({ listId }) {
   const { status, data, error, setData } = useApiData(`/api/lists/${encodeURIComponent(listId)}`);
   const [notice, setNotice] = useState(null);
   const [renaming, setRenaming] = useState(false);
+  const renameButton = useRef(null);
   const listName = data?.list.name;
 
   useEffect(() => {
@@ -235,6 +216,11 @@ function ListEditor({ listId }) {
 
   const listPath = `/api/lists/${data?.list.list_id}`;
 
+  function closeRename() {
+    setRenaming(false);
+    renameButton.current?.focus();
+  }
+
   async function renameList(name) {
     const result = await attempt(
       () => apiRequest(listPath, { method: "PATCH", body: { name } }),
@@ -242,7 +228,7 @@ function ListEditor({ listId }) {
     );
     if (result) {
       setData((current) => ({ ...current, list: result.list }));
-      setRenaming(false);
+      closeRename();
     }
   }
 
@@ -311,7 +297,7 @@ function ListEditor({ listId }) {
   if (status === "error") {
     return (
       <>
-        <h2 tabIndex={-1}>Shopping list</h2>
+        <h1 tabIndex={-1}>Shopping list</h1>
         <LoadError
           error={error}
           messages={LIST_ACCESS_MESSAGES}
@@ -325,7 +311,7 @@ function ListEditor({ listId }) {
 
   return (
     <>
-      <h2 tabIndex={-1}>{list.name}</h2>
+      <h1 tabIndex={-1}>{list.name}</h1>
       <p className="list-meta">
         Created on <time dateTime={list.created_at}>{list.created_at.split("T")[0]}</time>
         {" · "}
@@ -333,19 +319,17 @@ function ListEditor({ listId }) {
       </p>
 
       <div className="list-actions">
-        {!renaming && (
-          <button type="button" onClick={() => setRenaming(true)}>Rename list</button>
-        )}
-        <button type="button" className="danger" onClick={deleteList}>Delete list</button>
         {items.length > 0 && (
-          <Link to={`/lists/${list.list_id}/compare`}>Compare store totals</Link>
+          <Link className="button button-primary" to={`/lists/${list.list_id}/compare`}>Compare store totals</Link>
         )}
+        <button type="button" ref={renameButton} aria-expanded={renaming} onClick={() => setRenaming(!renaming)}>Rename list</button>
+        <button type="button" className="danger" onClick={deleteList}>Delete list</button>
       </div>
       {renaming && (
         <RenameForm
           currentName={list.name}
           onRename={renameList}
-          onCancel={() => setRenaming(false)}
+          onCancel={closeRename}
         />
       )}
 
@@ -353,10 +337,12 @@ function ListEditor({ listId }) {
 
       {items.length === 0
         ? <p>This list has no items yet. Add a product below.</p>
-        : <ItemTable items={items} onUpdate={updateItem} onRemove={removeItem} />}
+        : <ListItems items={items} listId={list.list_id} onUpdate={updateItem} onRemove={removeItem} />}
 
-      <h3>Add a product</h3>
-      <AddItemForm items={items} onAdd={addItem} />
+      <section className="list-entry-section">
+        <h2>Add a product</h2>
+        <AddItemForm items={items} onAdd={addItem} />
+      </section>
     </>
   );
 }
@@ -366,7 +352,7 @@ export default function ShoppingListDetail() {
 
   return (
     <section className="shopping-lists">
-      <Link to="/lists">Back to my shopping lists</Link>
+      <Link className="back-link" to="/lists">Back to my shopping lists</Link>
       <ListEditor key={listId} listId={listId} />
     </section>
   );

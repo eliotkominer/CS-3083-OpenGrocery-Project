@@ -43,6 +43,26 @@ const field = (page, label) => main(page).getByLabel(label);
 const select = (page, label) => main(page).getByRole("combobox", { name: new RegExp(`^${label}\\b`, "i") });
 const button = (page, name) => main(page).getByRole("button", { name, exact: true });
 const navLink = (page, name) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true });
+async function openNav(page) {
+  const menu = page.getByRole("button", { name: /^(Menu|Sections)$/ });
+  if (await menu.isVisible() && await menu.getAttribute("aria-expanded") === "false") await menu.click();
+}
+
+async function clickNav(page, name) {
+  await openNav(page);
+  if (name === "Products" && await navLink(page, "Browse groceries").isVisible()) name = "Browse groceries";
+  if (!(await navLink(page, name).isVisible()) && await navLink(page, "Admin workspace").isVisible()) {
+    await navLink(page, "Admin workspace").click();
+    if (name === "Home") return;
+    await openNav(page);
+  }
+  await navLink(page, name).click();
+}
+
+async function openProductForm(page) {
+  if (!(await heading(page, "Add product").isVisible())) await button(page, "New product").click();
+}
+
 const visible = (locator) => locator.waitFor({ state: "visible" });
 const hidden = (locator) => locator.waitFor({ state: "hidden" });
 const path = (page, target) => page.waitForURL(origin + target);
@@ -72,6 +92,7 @@ async function fillPrice(page, price, observedAt, store = /Target.*Albany Test B
 }
 
 async function fillProduct(page, name) {
+  await openProductForm(page);
   for (const [label, value] of Object.entries({ Name: name, "Package size": "12.00", Unit: "oz", Category: "Pantry" })) {
     await field(page, label).fill(value);
   }
@@ -173,7 +194,7 @@ try {
       await path(admin, route);
       await visible(heading(admin, title));
       if (route === "/admin/reports") await visible(admin.getByText("Current prices across stores", { exact: true }));
-      if (route !== "/admin/prices") await navLink(admin, "Home").click();
+      if (route !== "/admin/prices") await clickNav(admin, "Home");
     }
     await visible(heading(admin, "Unattributed observations"));
     await visible(heading(admin, "Products without prices"));
@@ -240,10 +261,10 @@ try {
       ]);
       assert.equal(response.status(), 404);
       await visible(main(admin).getByText(storeError));
-      await navLink(admin, "Products").click();
+      await clickNav(admin, "Products");
       await path(admin, "/products");
       await hidden(main(admin).getByText(storeError));
-      await navLink(admin, "Home").click();
+      await clickNav(admin, "Home");
       await path(admin, "/admin");
       await visible(main(admin).getByText(storeError));
     } finally {
@@ -259,7 +280,8 @@ try {
   const edit = (product) => button(admin, `Edit ${product}`);
 
   await check("product creation shows validation, refreshes the full list and makes the package publicly browsable", async () => {
-    await navLink(admin, "Manage products").click();
+    await clickNav(admin, "Manage products");
+    await openProductForm(admin);
     await visible(heading(admin, "Add product"));
     await visible(edit("Bananas"));
     originalListSize = await edits().count();
@@ -313,7 +335,7 @@ try {
 
   await check("management pages fit narrow screens, controls are labeled and the price table scrolls by keyboard", async () => {
     await admin.setViewportSize({ width: 390, height: 844 });
-    await navLink(admin, "Prices").click();
+    await clickNav(admin, "Prices");
     await visible(priceRow(admin, "$0.42", morgan.name));
     await fits(admin);
     for (const control of [select(admin, "Product"), select(admin, "Store"), field(admin, "Price ($)")]) {
@@ -334,7 +356,7 @@ try {
     await admin.keyboard.press("ArrowRight");
     await admin.waitForFunction(() => document.activeElement?.scrollLeft > 0);
 
-    await navLink(admin, "Manage products").click();
+    await clickNav(admin, "Manage products");
     await visible(edit(corrected));
     await fits(admin);
     await admin.setViewportSize({ width: 320, height: 800 });
@@ -343,14 +365,14 @@ try {
 
   await check("pending price submission survives navigation and refreshes inspection with one new row", async () => {
     await admin.setViewportSize({ width: 1280, height: 850 });
-    await navLink(admin, "Prices").click();
+    await clickNav(admin, "Prices");
     await visible(heading(admin, "Attributed observations"));
     await fillPrice(admin, "0.63", "2026-12-06T10:45");
     const added = priceRow(admin, "$0.63", morgan.name);
     const reply = await duringWrite(admin, priceUrl, "POST", button(admin, "Record price"), async () => {
-      await navLink(admin, "Home").click();
+      await clickNav(admin, "Home");
       await path(admin, "/admin");
-      await navLink(admin, "Prices").click();
+      await clickNav(admin, "Prices");
       await visible(heading(admin, "Attributed observations"));
       await visible(field(admin, "Price ($)"));
       const submit = main(admin).getByRole("button", { name: /^(Recording…|Record price)$/ });
@@ -361,9 +383,9 @@ try {
     await visible(notice(admin, "Price recorded."));
     await visible(added);
     assert.equal(await added.count(), 1);
-    await navLink(admin, "Home").click();
+    await clickNav(admin, "Home");
     await visible(notice(admin, "Price recorded."));
-    await navLink(admin, "Prices").click();
+    await clickNav(admin, "Prices");
     await visible(notice(admin, "Price recorded."));
   });
 
@@ -372,13 +394,13 @@ try {
   const productSubmit = main(admin).locator('form button[type="submit"]');
 
   await check("pending product creation survives public navigation and refreshes the catalog", async () => {
-    await navLink(admin, "Manage products").click();
+    await clickNav(admin, "Manage products");
     await visible(edit("Bananas"));
     await fillProduct(admin, pendingProduct);
     const reply = await duringWrite(admin, productUrl, "POST", button(admin, "Add product"), async () => {
-      await navLink(admin, "Products").click();
+      await clickNav(admin, "Products");
       await path(admin, "/products");
-      await navLink(admin, "Manage products").click();
+      await clickNav(admin, "Manage products");
       await visible(edit("Bananas"));
       assert.ok(await productSubmit.isDisabled(), "The reopened product form must block a repeat submission");
       await hidden(edit(pendingProduct));
@@ -396,9 +418,9 @@ try {
     await edit(pendingProduct).click();
     await field(admin, "Name").fill(editedProduct);
     const reply = await duringWrite(admin, `${productUrl}/${productId}`, "PATCH", button(admin, "Save changes"), async () => {
-      await navLink(admin, "Home").click();
+      await clickNav(admin, "Home");
       await path(admin, "/admin");
-      await navLink(admin, "Manage products").click();
+      await clickNav(admin, "Manage products");
       await visible(edit(pendingProduct));
       assert.ok(await productSubmit.isDisabled(), "The reopened product form must block saves until the edit finishes");
       assert.ok(await edit(pendingProduct).isDisabled(), "The catalog must block opening another editor during a pending edit");
@@ -411,17 +433,17 @@ try {
   });
 
   await check("a price error received away from the form remains visible on Home and return", async () => {
-    await navLink(admin, "Prices").click();
+    await clickNav(admin, "Prices");
     await visible(heading(admin, "Attributed observations"));
     await fillPrice(admin, "0.123", null);
     const reply = await duringWrite(admin, priceUrl, "POST", button(admin, "Record price"), async () => {
-      await navLink(admin, "Home").click();
+      await clickNav(admin, "Home");
       await path(admin, "/admin");
     });
     assert.equal(reply.status(), 400);
     const error = /price must be between .* with at most two decimal places/i;
     await visible(notice(admin, error));
-    await navLink(admin, "Prices").click();
+    await clickNav(admin, "Prices");
     await visible(notice(admin, error));
     await visible(button(admin, "Record price"));
     assert.ok(await button(admin, "Record price").isEnabled());
@@ -433,7 +455,7 @@ try {
     const logout = admin.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Log out", exact: true });
     await pool.query('UPDATE "User" SET role = $1 WHERE email = $2', ["admin", alex.email]);
     try {
-      await navLink(admin, "Manage products").click();
+      await clickNav(admin, "Manage products");
       await visible(edit("Bananas"));
       await fillProduct(admin, saved);
       const reply = await duringWrite(admin, productUrl, "POST", button(admin, "Add product"), async (status) => {
@@ -442,16 +464,17 @@ try {
         await path(admin, "/products");
         await hidden(notice(admin, oldNotice));
         await signIn(admin, alex, { inApp: true });
-        await navLink(admin, "Manage products").click();
+        await clickNav(admin, "Manage products");
         await visible(edit(saved));
+        await openProductForm(admin);
         assert.ok(await button(admin, "Add product").isEnabled(), "The previous account's pending status cannot lock the new account");
       }, { holdResponse: true });
       assert.equal(reply.status(), 201);
       await reply.finished();
-      await navLink(admin, "Home").click();
+      await clickNav(admin, "Home");
       await visible(heading(admin, `Welcome, ${alex.name}`));
       await hidden(notice(admin, oldNotice));
-      await navLink(admin, "Manage products").click();
+      await clickNav(admin, "Manage products");
       await visible(edit(saved));
       await hidden(notice(admin, oldNotice));
     } finally {
