@@ -81,7 +81,6 @@
 | [part3-implementation-plan.md](part3-implementation-plan.md) | Agreed Part 3 scope, ownership, API routes, shared decisions, milestones, and stretch goals |
 | [shared-technical-contract.md](shared-technical-contract.md) | Session and authentication behavior, migration order, and administrator API contracts |
 | [file-inventory.md](file-inventory.md) | This index and the reference-file locations |
-| [evidence/lists-index.png](evidence/lists-index.png), [list-401-detail.png](evidence/list-401-detail.png), [list-invalid-id.png](evidence/list-invalid-id.png), [list-not-found.png](evidence/list-not-found.png) | Historical shopping-list evidence |
 
 Scripts `01`–`03` are the submitted SQL. The final private database backup and its independent restore check are described in the [README](../README.md#back-up-and-restore-the-final-database).
 
